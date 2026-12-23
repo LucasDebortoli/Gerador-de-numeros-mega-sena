@@ -1,0 +1,45 @@
+name: Executável Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Testes
+        run: python -m unittest -v
+      - name: Compilar
+        run: |
+          pip install pyinstaller pillow
+          pyinstaller --onefile --windowed --name GeradorMegaDaVirada --add-data "mega_da_virada.json;." app.py
+      - name: Testar o executável
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/GeradorMegaDaVirada.exe -ArgumentList "--autoteste" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "O executável não terminou" }
+          if ($p.ExitCode -ne 0) { throw "Autoteste falhou: $($p.ExitCode)" }
+      - name: Capturas de tela
+        run: python capturas.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GeradorMegaDaVirada
+          path: |
+            dist/GeradorMegaDaVirada.exe
+            capturas/
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/GeradorMegaDaVirada.exe --title "Gerador da Mega da Virada $env:GITHUB_REF_NAME" --notes "Baixe o GeradorMegaDaVirada.exe e abra com dois cliques. Não precisa instalar o Python."

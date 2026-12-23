@@ -1,0 +1,415 @@
+{
+ "fonte": "loteriascaixa-api (dados da Caixa)",
+ "descricao": "Mega da Virada, edicoes de 2009 a 2025",
+ "total_concursos": 17,
+ "concursos": [
+  {
+   "edicao": 2009,
+   "concurso": 1140,
+   "data": "2009-12-31",
+   "dezenas": [
+    10,
+    27,
+    40,
+    46,
+    49,
+    58
+   ],
+   "ordem_sorteio": [
+    49,
+    58,
+    40,
+    46,
+    10,
+    27
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 2,
+   "premio_sena": 72450747.46
+  },
+  {
+   "edicao": 2010,
+   "concurso": 1245,
+   "data": "2010-12-31",
+   "dezenas": [
+    2,
+    10,
+    34,
+    37,
+    43,
+    50
+   ],
+   "ordem_sorteio": [
+    34,
+    10,
+    37,
+    50,
+    43,
+    2
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 4,
+   "premio_sena": 48598800.01
+  },
+  {
+   "edicao": 2011,
+   "concurso": 1350,
+   "data": "2011-12-31",
+   "dezenas": [
+    3,
+    4,
+    29,
+    36,
+    45,
+    55
+   ],
+   "ordem_sorteio": [
+    4,
+    36,
+    29,
+    55,
+    45,
+    3
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 5,
+   "premio_sena": 35523497.52
+  },
+  {
+   "edicao": 2012,
+   "concurso": 1455,
+   "data": "2012-12-31",
+   "dezenas": [
+    14,
+    32,
+    33,
+    36,
+    41,
+    52
+   ],
+   "ordem_sorteio": [
+    33,
+    14,
+    52,
+    36,
+    32,
+    41
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 3,
+   "premio_sena": 81594699.72
+  },
+  {
+   "edicao": 2013,
+   "concurso": 1560,
+   "data": "2013-12-31",
+   "dezenas": [
+    20,
+    30,
+    36,
+    38,
+    47,
+    53
+   ],
+   "ordem_sorteio": [
+    30,
+    47,
+    53,
+    38,
+    20,
+    36
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 4,
+   "premio_sena": 56169465.02
+  },
+  {
+   "edicao": 2014,
+   "concurso": 1665,
+   "data": "2014-12-31",
+   "dezenas": [
+    1,
+    5,
+    11,
+    16,
+    20,
+    56
+   ],
+   "ordem_sorteio": [
+    20,
+    11,
+    16,
+    1,
+    56,
+    5
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 4,
+   "premio_sena": 65823888.16
+  },
+  {
+   "edicao": 2015,
+   "concurso": 1775,
+   "data": "2015-12-31",
+   "dezenas": [
+    2,
+    18,
+    31,
+    42,
+    51,
+    56
+   ],
+   "ordem_sorteio": [
+    31,
+    2,
+    51,
+    42,
+    18,
+    56
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 6,
+   "premio_sena": 41088919.05
+  },
+  {
+   "edicao": 2016,
+   "concurso": 1890,
+   "data": "2016-12-31",
+   "dezenas": [
+    5,
+    11,
+    22,
+    24,
+    51,
+    53
+   ],
+   "ordem_sorteio": [
+    5,
+    24,
+    51,
+    22,
+    11,
+    53
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 6,
+   "premio_sena": 36824758.22
+  },
+  {
+   "edicao": 2017,
+   "concurso": 2000,
+   "data": "2017-12-31",
+   "dezenas": [
+    3,
+    6,
+    10,
+    17,
+    34,
+    37
+   ],
+   "ordem_sorteio": [
+    6,
+    37,
+    34,
+    10,
+    3,
+    17
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 17,
+   "premio_sena": 18042279.04
+  },
+  {
+   "edicao": 2018,
+   "concurso": 2110,
+   "data": "2018-12-31",
+   "dezenas": [
+    5,
+    10,
+    12,
+    18,
+    25,
+    33
+   ],
+   "ordem_sorteio": [
+    25,
+    33,
+    10,
+    12,
+    18,
+    5
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 52,
+   "premio_sena": 5818007.36
+  },
+  {
+   "edicao": 2019,
+   "concurso": 2220,
+   "data": "2019-12-31",
+   "dezenas": [
+    3,
+    35,
+    38,
+    40,
+    57,
+    58
+   ],
+   "ordem_sorteio": [
+    38,
+    58,
+    35,
+    3,
+    40,
+    57
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 4,
+   "premio_sena": 76053459.66
+  },
+  {
+   "edicao": 2020,
+   "concurso": 2330,
+   "data": "2020-12-31",
+   "dezenas": [
+    17,
+    20,
+    22,
+    35,
+    41,
+    42
+   ],
+   "ordem_sorteio": [
+    22,
+    35,
+    17,
+    41,
+    20,
+    42
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 2,
+   "premio_sena": 162625108.22
+  },
+  {
+   "edicao": 2021,
+   "concurso": 2440,
+   "data": "2021-12-31",
+   "dezenas": [
+    12,
+    15,
+    23,
+    32,
+    33,
+    46
+   ],
+   "ordem_sorteio": [
+    46,
+    32,
+    15,
+    12,
+    23,
+    33
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 2,
+   "premio_sena": 189062363.74
+  },
+  {
+   "edicao": 2022,
+   "concurso": 2550,
+   "data": "2022-12-31",
+   "dezenas": [
+    4,
+    5,
+    10,
+    34,
+    58,
+    59
+   ],
+   "ordem_sorteio": [
+    59,
+    34,
+    4,
+    58,
+    10,
+    5
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 5,
+   "premio_sena": 108393993.26
+  },
+  {
+   "edicao": 2023,
+   "concurso": 2670,
+   "data": "2023-12-31",
+   "dezenas": [
+    21,
+    24,
+    33,
+    41,
+    48,
+    56
+   ],
+   "ordem_sorteio": [
+    24,
+    56,
+    33,
+    48,
+    21,
+    41
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 5,
+   "premio_sena": 117778204.25
+  },
+  {
+   "edicao": 2024,
+   "concurso": 2810,
+   "data": "2024-12-31",
+   "dezenas": [
+    1,
+    17,
+    19,
+    29,
+    50,
+    57
+   ],
+   "ordem_sorteio": [
+    50,
+    17,
+    29,
+    57,
+    1,
+    19
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 8,
+   "premio_sena": 79435770.67
+  },
+  {
+   "edicao": 2025,
+   "concurso": 2955,
+   "data": "2026-01-01",
+   "dezenas": [
+    9,
+    13,
+    21,
+    32,
+    33,
+    59
+   ],
+   "ordem_sorteio": [
+    59,
+    21,
+    32,
+    13,
+    33,
+    9
+   ],
+   "acumulou": false,
+   "ganhadores_sena": 6,
+   "premio_sena": 181892881.09
+  }
+ ]
+}
