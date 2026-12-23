@@ -1,10 +1,11 @@
 import random
 import tempfile
 import unittest
+from collections import Counter
 from itertools import combinations
 from pathlib import Path
 
-from nucleo import COMBINACOES, Historico, JogosSalvos, explicar, ler_dezenas
+from nucleo import ALEATORIO, COMBINACOES, Historico, JogosSalvos, explicar, ler_dezenas
 
 
 class Testes(unittest.TestCase):
@@ -39,6 +40,36 @@ class Testes(unittest.TestCase):
         self.h.soma_pesos = 36
         self.assertAlmostEqual(sum(map(self.h.prob_no_gerador, combinations(range(1, 9), 6))), 1)
 
+    def test_gerador_descarta_jogos_ja_sorteados(self):
+        # Urna de 7 dezenas: só há 7 jogos possíveis; com 6 já sorteados, sobra um.
+        self.h.pesos = dict.fromkeys(range(1, 8), 1)
+        todos = [frozenset(c) for c in combinations(range(1, 8), 6)]
+        self.h.ja_sorteados = set(todos[:6])
+        for _ in range(50):
+            self.assertEqual(frozenset(self.h.gerar(1)[0]), todos[6])
+
+    def test_aleatorio_puro_e_uniforme(self):
+        jogos = self.h.gerar_aleatorio(20000, random.Random(3))
+        self.assertTrue(all(len(set(j)) == 6 for j in jogos))
+        contagem = Counter(d for j in jogos for d in j)
+        self.assertEqual(set(contagem), set(range(1, 61)))
+        for vezes in contagem.values():  # esperado 2000, desvio padrão ~42
+            self.assertAlmostEqual(vezes, 2000, delta=210)
+
+    def test_comparar(self):
+        c = self.h.comparar([9, 13, 21, 32, 33, 59])  # sorteio da edição 2025
+        self.assertEqual((c["discrepancia"], list(c["parecidos"])), (0, [2025]))
+        c = self.h.comparar([7, 8, 26, 28, 39, 44])  # dezenas que nunca saíram
+        self.assertEqual((c["discrepancia"], c["parecidos"], c["media_comuns"]), (100, {}, 0))
+        self.assertAlmostEqual(sum(self.h.referencia.values()), 100)
+
+    def test_arquivo_da_versao_1_0(self):
+        with tempfile.TemporaryDirectory() as p:
+            arq = Path(p) / "jogos.json"
+            arq.write_text('{"jogos":[{"id":1,"gerado_em":"2026-12-23T15:00:00",'
+                           '"dezenas":[1,2,3,4,5,6],"ordem":[6,5,4,3,2,1]}]}', encoding="utf-8")
+            self.assertEqual(JogosSalvos(arq).jogos[0]["tipo"], "historico")
+
     def test_salvar_reabrir_excluir(self):
         with tempfile.TemporaryDirectory() as p:
             arq = Path(p) / "sub" / "jogos.json"
@@ -63,6 +94,8 @@ class Testes(unittest.TestCase):
 
     def test_explicacao(self):
         self.assertIn("50.063.860", " ".join(t for _, t in explicar(self.h)))
+        puro = {"id": 1, "tipo": ALEATORIO, "ordem": [6, 5, 4, 3, 2, 1], "dezenas": [1, 2, 3, 4, 5, 6]}
+        self.assertIn("1 ÷ 55", " ".join(t for _, t in explicar(self.h, puro)))
 
 
 if __name__ == "__main__":

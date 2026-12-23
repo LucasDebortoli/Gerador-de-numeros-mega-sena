@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import ImageGrab
 
 from app import App
+from nucleo import ALEATORIO, HISTORICO
 
 saida = Path("capturas")
 saida.mkdir(exist_ok=True)
@@ -13,13 +14,15 @@ with tempfile.TemporaryDirectory() as pasta:
     app = App(Path(pasta) / "jogos.json")
     app.geometry("860x680+20+20")
     app.attributes("-topmost", True)
-    app.gerar()
-    app.aviso.configure(text="Os jogos gerados são salvos automaticamente.")
+    app.gerar(ALEATORIO)
+    app.gerar(HISTORICO)
+    for _, _, aviso in app.geradores.values():
+        aviso.configure(text="Os jogos gerados são salvos automaticamente.")
     primeiro = app.salvos.jogos[0]["dezenas"]
     outras = [d for d in range(1, 61) if d not in primeiro][:2]
     app.sorteadas.set(" ".join(f"{d:02d}" for d in primeiro[:4] + outras))
     app.conferir()
-    for i, nome in enumerate(("gerar", "salvos", "matematica")):
+    for i, nome in enumerate(("gerar", "aleatorio", "salvos", "matematica")):
         app.abas.select(i)
         app.update()
         app.after(500)
