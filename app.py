@@ -43,7 +43,8 @@ class App(tk.Tk):
         s.configure(".", background=FUNDO, foreground=TEXTO, font=(self.fonte, 10))
         s.configure("TNotebook", borderwidth=0)
         s.configure("TNotebook.Tab", padding=(18, 8))
-        s.map("TNotebook.Tab", background=[("selected", FUNDO), ("!selected", "#dfe6e2")])
+        s.map("TNotebook.Tab", padding=[("selected", (18, 8))], expand=[("selected", (0, 0, 0, 0))],
+              background=[("selected", FUNDO), ("!selected", "#dfe6e2")])
         s.configure("Titulo.TLabel", font=(self.fonte, 15, "bold"), foreground=VERDE_ESCURO)
         s.configure("Suave.TLabel", foreground=SUAVE)
         s.configure("Principal.TButton", background=VERDE_ESCURO, foreground="white",
