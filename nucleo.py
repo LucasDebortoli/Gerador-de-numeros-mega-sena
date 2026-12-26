@@ -7,12 +7,14 @@ import random
 import sys
 from collections import Counter
 from datetime import datetime
-from functools import cached_property
-from itertools import permutations
+from fractions import Fraction
 from pathlib import Path
 
+VERSAO = "1.2.0"
 TOTAL_DEZENAS = 60
-POR_JOGO = 6
+POR_JOGO = 6  # dezenas sorteadas em cada concurso
+MAX_POR_JOGO = 20  # máximo que se pode marcar numa aposta
+PRECO_SIMPLES = 6  # reais por combinação de 6 dezenas
 COMBINACOES = math.comb(TOTAL_DEZENAS, POR_JOGO)  # 50.063.860
 SUAVIZACAO = 1  # somado a cada frequência para que nenhuma dezena tenha peso zero
 QUI2_CRITICO = 77.93  # qui-quadrado com 59 graus de liberdade, nível de 5%
@@ -42,33 +44,38 @@ class Historico:
         self.pesos = {d: f + SUAVIZACAO for d, f in self.frequencia.items()}
         self.soma_pesos = sum(self.pesos.values())
         self.ja_sorteados = {frozenset(c["dezenas"]) for c in self.concursos}
+        self._referencias = {}
 
-    def sortear(self, rng=_rng):
-        """Sorteia 6 dezenas sem reposição; devolve-as na ordem em que saíram."""
+    def sortear(self, rng=_rng, dezenas=POR_JOGO):
+        """Sorteia as dezenas de um jogo sem reposição; devolve-as na ordem em que saíram."""
         restantes = dict(self.pesos)
         ordem = []
-        for _ in range(POR_JOGO):
+        for _ in range(dezenas):
             dezena = rng.choices(list(restantes), weights=restantes.values())[0]
             del restantes[dezena]
             ordem.append(dezena)
         return ordem
 
-    def gerar(self, quantidade, rng=_rng):
-        """Gera jogos ponderados, diferentes entre si e de todos os já sorteados."""
-        jogos, vistos = [], set(self.ja_sorteados)
+    def contem_sorteado(self, dezenas):
+        """Diz se o jogo inclui as 6 dezenas de algum sorteio do histórico."""
+        return any(s.issubset(dezenas) for s in self.ja_sorteados)
+
+    def gerar(self, quantidade, rng=_rng, dezenas=POR_JOGO):
+        """Gera jogos ponderados, diferentes entre si e sem nenhuma combinação já sorteada."""
+        jogos, vistos = [], set()
         while len(jogos) < quantidade:
-            ordem = self.sortear(rng)
+            ordem = self.sortear(rng, dezenas)
             chave = frozenset(ordem)
-            if chave not in vistos:
+            if chave not in vistos and not self.contem_sorteado(chave):
                 vistos.add(chave)
                 jogos.append(ordem)
         return jogos
 
-    def gerar_aleatorio(self, quantidade, rng=_rng):
+    def gerar_aleatorio(self, quantidade, rng=_rng, dezenas=POR_JOGO):
         """Gera jogos diferentes entre si, sem usar o histórico: toda dezena tem a mesma chance."""
         jogos, vistos = [], set()
         while len(jogos) < quantidade:
-            ordem = rng.sample(range(1, TOTAL_DEZENAS + 1), POR_JOGO)
+            ordem = rng.sample(range(1, TOTAL_DEZENAS + 1), dezenas)
             chave = frozenset(ordem)
             if chave not in vistos:
                 vistos.add(chave)
@@ -78,8 +85,8 @@ class Historico:
     def comparar(self, dezenas):
         """Compara um jogo com todos os sorteios do histórico.
 
-        A discrepância é a porcentagem das dezenas do jogo que não aparecem no sorteio
-        mais parecido: 0% é igual a um jogo já sorteado, 100% não repete nada.
+        A discrepância é a porcentagem das 6 dezenas do sorteio mais parecido que não estão
+        no jogo: 0% contém um jogo já sorteado, 100% não repete nada.
         """
         jogo = set(dezenas)
         comuns = {c["edicao"]: sorted(jogo & set(c["dezenas"])) for c in self.concursos}
@@ -89,18 +96,19 @@ class Historico:
             "discrepancia": 100 * (POR_JOGO - maior) / POR_JOGO,
             "parecidos": {e: d for e, d in comuns.items() if len(d) == maior} if maior else {},
             "media_comuns": sum(map(len, comuns.values())) / len(comuns),
-            "media_frequencia": sum(self.frequencia[d] for d in jogo) / POR_JOGO,
+            "media_frequencia": sum(self.frequencia[d] for d in jogo) / len(jogo),
         }
 
-    @cached_property
-    def referencia(self):
+    def referencia(self, dezenas=POR_JOGO):
         """Porcentagem de jogos ao acaso por maior coincidência (simulação de semente fixa)."""
-        rng, n = random.Random(2009), 20000
-        contagem = Counter()
-        for _ in range(n):
-            jogo = set(rng.sample(range(1, TOTAL_DEZENAS + 1), POR_JOGO))
-            contagem[max(len(jogo & s) for s in self.ja_sorteados)] += 1
-        return {k: 100 * contagem[k] / n for k in sorted(contagem)}
+        if dezenas not in self._referencias:
+            rng, n = random.Random(2009), 20000
+            contagem = Counter()
+            for _ in range(n):
+                jogo = set(rng.sample(range(1, TOTAL_DEZENAS + 1), dezenas))
+                contagem[max(len(jogo & s) for s in self.ja_sorteados)] += 1
+            self._referencias[dezenas] = {k: 100 * contagem[k] / n for k in sorted(contagem)}
+        return self._referencias[dezenas]
 
     def passos(self, ordem):
         """Para cada dezena: (dezena, frequência, peso, soma dos pesos restantes, prob.)."""
@@ -113,20 +121,21 @@ class Historico:
         return linhas
 
     def prob_no_gerador(self, dezenas):
-        """Chance de o gerador produzir este conjunto, somando as 720 ordens possíveis."""
-        total = 0.0
-        for ordem in permutations(self.pesos[d] for d in dezenas):
-            soma, p = self.soma_pesos, 1.0
-            for peso in ordem:
-                p *= peso / soma
-                soma -= peso
-            total += p
-        return total
+        """Chance de o sorteio ponderado dar este conjunto, em qualquer ordem.
 
-    @cached_property
-    def prob_repetido(self):
-        """Chance de o sorteio ponderado cair num jogo já sorteado."""
-        return sum(map(self.prob_no_gerador, self.ja_sorteados))
+        Equivale a somar todas as ordens possíveis, inviável com 20 dezenas (20! ordens).
+        Como os pesos são inteiros, a soma é igual à integral de 0 a 1 de
+        R x^(R-1) * produto(1 - x^peso), com R = soma dos pesos das dezenas de fora.
+        O produto é um polinômio, integrado termo a termo com frações exatas.
+        """
+        polinomio = Counter({0: 1})
+        for d in dezenas:
+            novo = Counter(polinomio)
+            for grau, coef in polinomio.items():
+                novo[grau + self.pesos[d]] -= coef
+            polinomio = novo
+        resto = self.soma_pesos - sum(self.pesos[d] for d in dezenas)
+        return float(sum(Fraction(coef * resto, resto + grau) for grau, coef in polinomio.items()))
 
     def qui_quadrado(self):
         """Compara as frequências com um sorteio uniforme.
@@ -146,7 +155,7 @@ class JogosSalvos:
             try:
                 jogos = json.loads(self.caminho.read_text(encoding="utf-8"))["jogos"]
                 for j in jogos:
-                    validar_dezenas(j["ordem"])
+                    validar_dezenas(j["ordem"], MAX_POR_JOGO)
                     j["id"], j["gerado_em"], j["dezenas"]
                     j.setdefault("tipo", HISTORICO)  # arquivos da versão 1.0
                 self.jogos = jogos
@@ -179,8 +188,20 @@ class JogosSalvos:
         self._gravar([j for j in self.jogos if j["id"] not in ids])
 
 
-def validar_dezenas(dezenas):
-    if len(dezenas) != POR_JOGO or len(set(dezenas)) != POR_JOGO:
+def combinacoes(dezenas):
+    """Quantos jogos de 6 cabem numa aposta com esta quantidade de dezenas."""
+    return math.comb(dezenas, POR_JOGO)
+
+
+def premios(marcadas, acertos):
+    """Prêmios de uma aposta: {6: senas, 5: quinas, 4: quadras}, só os que houver."""
+    contagem = {n: math.comb(acertos, n) * math.comb(marcadas - acertos, POR_JOGO - n) for n in (6, 5, 4)}
+    return {n: c for n, c in contagem.items() if c}
+
+
+def validar_dezenas(dezenas, maximo=POR_JOGO):
+    """Exige de 6 a `maximo` dezenas diferentes, entre 1 e 60."""
+    if not POR_JOGO <= len(dezenas) <= maximo or len(set(dezenas)) != len(dezenas):
         raise ValueError("Informe 6 dezenas diferentes.")
     if not all(isinstance(d, int) and 1 <= d <= TOTAL_DEZENAS for d in dezenas):
         raise ValueError("As dezenas vão de 01 a 60.")
@@ -203,50 +224,61 @@ def numero(valor, casas=0):
     return f"{valor:,.{casas}f}".translate(str.maketrans(",.", ".,"))
 
 
+def reais(valor):
+    return f"R$ {numero(valor, 2)}"
+
+
 def _explicar_ponderado(h, jogo):
+    k = len(jogo["dezenas"])
     t = [("tabela", "ordem  dezena  já saiu  peso   conta      chance")]
     for i, (d, f, p, soma, prob) in enumerate(h.passos(jogo["ordem"]), 1):
         conta = f"{p} ÷ {soma}"
-        t.append(("tabela", f"  {i}ª     {d:02d}      {f}x      {p}    {conta:<9}  {numero(prob * 100, 2)}%"))
-    if frozenset(jogo["dezenas"]) in h.ja_sorteados:
-        t.append(("texto", "Este jogo é igual a um já sorteado, então hoje o gerador o descartaria."))
-        return t
-    # O gerador refaz os jogos já sorteados; a chance deles se divide entre os demais.
-    p_gerador = h.prob_no_gerador(jogo["dezenas"]) / (1 - h.prob_repetido)
-    t.append(("texto", "Essas 6 dezenas poderiam ter saído em 6! = 720 ordens diferentes. Somando a chance "
-              f"de todas elas, o gerador tinha 1 chance em {numero(1 / p_gerador)} de montar este jogo, "
-              f"{numero(p_gerador * COMBINACOES, 2)} vezes a chance dele numa escolha sem pesos."))
-    t.append(("texto", f"Se o resultado for igual a um dos {len(h.ja_sorteados)} jogos já sorteados, o programa "
-              "descarta e gera outro."))
+        t.append(("tabela", f" {i:>2}ª     {d:02d}      {f}x      {p}    {conta:<9}  {numero(prob * 100, 2)}%"))
+    prob = h.prob_no_gerador(jogo["dezenas"])
+    t.append(("texto", f"Essas {k} dezenas poderiam ter saído em {k}! = {numero(math.factorial(k))} ordens "
+              f"diferentes. Somando a chance de todas elas, o sorteio com pesos tinha 1 chance em "
+              f"{numero(1 / prob)} de montar este jogo, {numero(prob * math.comb(TOTAL_DEZENAS, k), 2)} vezes a "
+              "chance dele numa escolha sem pesos."))
+    if h.contem_sorteado(jogo["dezenas"]):
+        t.append(("texto", "Este jogo contém uma combinação já sorteada, então hoje o gerador o descartaria."))
+    else:
+        t.append(("texto", f"Se o jogo contiver uma das {len(h.ja_sorteados)} combinações já sorteadas, o programa "
+                  "descarta e gera outro."))
     return t
 
 
 def _explicar_aleatorio(jogo):
+    k = len(jogo["dezenas"])
     t = [("texto", "Este jogo é da aba Aleatório puro: os pesos da seção 2 não foram usados. Em cada passo, "
           "todas as dezenas restantes tinham a mesma chance."),
          ("tabela", "ordem  dezena   conta     chance")]
     for i, d in enumerate(jogo["ordem"]):
         resta = TOTAL_DEZENAS - i
-        t.append(("tabela", f"  {i + 1}ª     {d:02d}     1 ÷ {resta}    {numero(100 / resta, 2)}%"))
-    t.append(("texto", f"Contando as 6! = 720 ordens possíveis, a chance de sair este jogo era 1 em "
-              f"{numero(COMBINACOES)}, igual à do sorteio real."))
+        t.append(("tabela", f" {i + 1:>2}ª     {d:02d}     1 ÷ {resta}    {numero(100 / resta, 2)}%"))
+    t.append(("texto", f"Contando as {k}! = {numero(math.factorial(k))} ordens possíveis, a chance de o programa "
+              f"montar este jogo era 1 em {numero(math.comb(TOTAL_DEZENAS, k))}, igual à de qualquer outro jogo "
+              f"de {k} dezenas."))
     return t
 
 
 def _explicar_discrepancia(h, jogo):
+    k = len(jogo["dezenas"])
     c = h.comparar(jogo["dezenas"])
     t = [("formula", "discrepância = (6 - dezenas em comum com o sorteio mais parecido) ÷ 6"),
          ("formula", f"discrepância = (6 - {c['maior']}) ÷ 6 = {numero(c['discrepancia'])}%")]
     if c["parecidos"]:
         t.append(("texto", f"Sorteios mais parecidos, com {c['maior']} em comum: " + "; ".join(
             f"{e} ({' '.join(f'{d:02d}' for d in ds)})" for e, ds in c["parecidos"].items()) + "."))
-    t.append(("texto", f"Em média, o jogo tem {numero(c['media_comuns'], 2)} dezena em comum com cada sorteio. "
-              "Para um jogo ao acaso, o esperado é 6 × 6 ÷ 60 = 0,60."))
-    t.append(("texto", "Para saber se isso é muito ou pouco, o programa simulou 20.000 jogos ao acaso:"))
-    for k, pct in h.referencia.items():
-        marca = "  <- este jogo" if k == c["maior"] else ""
-        t.append(("tabela", f"{k} em comum   discrepância {numero(100 * (6 - k) / 6):>3}%   "
+    t.append(("texto", f"Em média, o jogo tem {numero(c['media_comuns'], 2)} dezena(s) em comum com cada sorteio. "
+              f"Para um jogo ao acaso, o esperado é {k} × 6 ÷ 60 = {numero(k * POR_JOGO / TOTAL_DEZENAS, 2)}."))
+    t.append(("texto", "Para saber se isso é muito ou pouco, o programa simulou 20.000 jogos ao acaso "
+              f"de {k} dezenas:"))
+    for comuns, pct in h.referencia(k).items():
+        marca = "  <- este jogo" if comuns == c["maior"] else ""
+        t.append(("tabela", f"{comuns} em comum   discrepância {numero(100 * (6 - comuns) / 6):>3}%   "
                   f"{numero(pct, 1):>4}% dos jogos{marca}"))
+    if k > POR_JOGO:
+        t.append(("texto", "Quanto mais dezenas o jogo tem, mais coincidências aparecem e menor fica a discrepância."))
     t.append(("texto", "Discrepância alta ou baixa não muda a chance de o jogo ser sorteado."))
     return t
 
@@ -254,6 +286,7 @@ def _explicar_discrepancia(h, jogo):
 def explicar(historico, jogo=None):
     """Conteúdo da aba Matemática: lista de (estilo, texto)."""
     h = historico
+    k = len(jogo["dezenas"]) if jogo else POR_JOGO
     n = len(h.concursos)
     total = n * POR_JOGO
     media = total / TOTAL_DEZENAS
@@ -287,9 +320,10 @@ def explicar(historico, jogo=None):
 
         d = jogo["dezenas"]
         pares = sum(x % 2 == 0 for x in d)
-        p_pares = math.comb(30, pares) * math.comb(30, 6 - pares) / COMBINACOES
-        t.append(("texto", f"Perfil: {pares} pares e {6 - pares} ímpares (essa divisão ocorre em "
-                  f"{numero(p_pares * 100, 1)}% de todas as combinações); soma {sum(d)} (a média teórica é 183)."))
+        p_pares = math.comb(30, pares) * math.comb(30, k - pares) / math.comb(TOTAL_DEZENAS, k)
+        t.append(("texto", f"Perfil: {pares} pares e {k - pares} ímpares (essa divisão ocorre em "
+                  f"{numero(p_pares * 100, 1)}% dos jogos possíveis de {k} dezenas); soma {sum(d)} (a média teórica é "
+                  f"{numero(k * 30.5, 1)})."))
 
     t.append(("titulo", "4. Quão diferente ele é dos jogos já sorteados"))
     if jogo is None:
@@ -298,7 +332,7 @@ def explicar(historico, jogo=None):
         t += _explicar_discrepancia(h, jogo)
 
     t.append(("titulo", "5. Isso aumenta a chance de ganhar?"))
-    t.append(("destaque", "Não. No sorteio real, este e qualquer outro jogo têm a mesma chance."))
+    t.append(("destaque", "Não. No sorteio real, todo jogo com a mesma quantidade de dezenas tem a mesma chance."))
     t.append(("formula", f"C(60,6) = 60! ÷ (6! × 54!) = {numero(COMBINACOES)}"))
     t.append(("texto", "Os pesos mudam o que o programa escolhe, não o que o globo sorteia. As bolas não têm "
               "memória: cada edição é independente das anteriores."))
@@ -314,10 +348,16 @@ def explicar(historico, jogo=None):
     t.append(("formula", f"χ² = {numero(qui2, 2)}    limite (5%, 59 graus de liberdade) = {numero(QUI2_CRITICO, 2)}"))
     t.append(("texto", conclusao))
 
-    t.append(("titulo", "6. Chances reais de um jogo de 6 dezenas"))
-    for nome, k in (("Sena", 6), ("Quina", 5), ("Quadra", 4)):
-        casos = math.comb(6, k) * math.comb(54, 6 - k)
-        t.append(("tabela", f"{nome:<7} ({k} acertos)   1 em {numero(COMBINACOES / casos)}"))
-    t.append(("texto", "A única forma de aumentar a chance é jogar mais combinações: com N jogos diferentes, "
-              f"a chance da sena é N em {numero(COMBINACOES)}."))
+    t.append(("titulo", f"6. Chances reais de um jogo de {k} dezenas"))
+    for nome, acertos in (("Sena", 6), ("Quina", 5), ("Quadra", 4)):
+        casos = math.comb(k, acertos) * math.comb(TOTAL_DEZENAS - k, POR_JOGO - acertos)
+        t.append(("tabela", f"{nome:<7} ({acertos} acertos)   1 em {numero(COMBINACOES / casos)}"))
+    if k > POR_JOGO:
+        n = combinacoes(k)
+        t.append(("formula", f"C({k},6) = {numero(n)} combinações"))
+        t.append(("texto", f"Marcar {k} dezenas equivale a fazer {numero(n)} jogos de 6. A chance da sena fica "
+                  f"{numero(n)} vezes maior, e o preço também: {reais(n * PRECO_SIMPLES)}. Por real gasto, a chance "
+                  "da sena não muda."))
+    t.append(("texto", "A única forma de aumentar a chance é jogar mais combinações: com N combinações "
+              f"diferentes, a chance da sena é N em {numero(COMBINACOES)}."))
     return t

@@ -1,5 +1,6 @@
 """Gerador de números da Mega da Virada: interface gráfica."""
 
+import math
 import sys
 import tempfile
 import tkinter as tk
@@ -7,17 +8,29 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import font as tkfont, messagebox, ttk
 
-from nucleo import ALEATORIO, HISTORICO, Historico, JogosSalvos, explicar, ler_dezenas, numero
+from nucleo import (ALEATORIO, HISTORICO, MAX_POR_JOGO, POR_JOGO, PRECO_SIMPLES, VERSAO, Historico, JogosSalvos,
+                    combinacoes, explicar, ler_dezenas, numero, premios, reais)
 
 VERDE, VERDE_ESCURO = "#209869", "#12573d"
 FUNDO, TEXTO, SUAVE, DOURADO = "#f5f7f6", "#1d2b25", "#5c6b64", "#f2c230"
 MAX_JOGOS = 50
+BOLAS_POR_LINHA = 10
+NOMES_PREMIOS = {6: ("sena", "senas"), 5: ("quina", "quinas"), 4: ("quadra", "quadras")}
+
+
+def inteiro(texto, minimo, maximo):
+    """Converte para inteiro; None se não for um número dentro dos limites."""
+    try:
+        valor = int(texto)
+    except ValueError:
+        return None
+    return valor if minimo <= valor <= maximo else None
 
 
 class App(tk.Tk):
     def __init__(self, arquivo_jogos=None):
         super().__init__()
-        self.title("Gerador da Mega da Virada")
+        self.title(f"Gerador da Mega da Virada {VERSAO}")
         self.geometry("860x680")
         self.minsize(720, 520)
         self.configure(bg=FUNDO)
@@ -36,10 +49,10 @@ class App(tk.Tk):
         self.geradores = {}
         self._aba_gerador(HISTORICO, "Gerar", "Gerar jogos",
                           f"Dezenas aleatórias, com pesos tirados das {edicoes} edições anteriores da Mega da "
-                          "Virada. Combinações que já foram sorteadas são descartadas.")
+                          "Virada. Jogos com uma combinação que já foi sorteada são descartados.")
         self._aba_gerador(ALEATORIO, "Aleatório puro", "Gerar jogos totalmente aleatórios",
                           "Sem usar o histórico: as 60 dezenas têm a mesma chance. A discrepância mostra o quanto "
-                          "cada jogo difere do sorteio mais parecido (0% = igual, 100% = nenhuma dezena em comum).")
+                          "cada jogo difere do sorteio mais parecido (0% = contém o sorteio, 100% = nenhuma dezena em comum).")
         self._aba_salvos()
         self._aba_matematica()
         self.listar_salvos()
@@ -86,8 +99,26 @@ class App(tk.Tk):
         ttk.Label(linha, text="Quantidade de jogos:").pack(side="left")
         quantidade = tk.StringVar(value="5")
         ttk.Spinbox(linha, from_=1, to=MAX_JOGOS, width=5, textvariable=quantidade).pack(side="left", padx=8)
+        ttk.Label(linha, text="Dezenas por jogo:").pack(side="left", padx=(12, 0))
+        dezenas = tk.StringVar(value=str(POR_JOGO))
+        ttk.Spinbox(linha, from_=POR_JOGO, to=MAX_POR_JOGO, width=5, textvariable=dezenas).pack(side="left", padx=8)
         ttk.Button(linha, text="Gerar e salvar", style="Principal.TButton",
-                   command=lambda: self.gerar(tipo)).pack(side="left")
+                   command=lambda: self.gerar(tipo)).pack(side="left", padx=(12, 0))
+        custo = ttk.Label(aba, style="Suave.TLabel")
+        custo.pack(anchor="w", pady=(0, 10))
+
+        def atualizar_custo(*_):
+            n, k = inteiro(quantidade.get(), 1, MAX_JOGOS), inteiro(dezenas.get(), POR_JOGO, MAX_POR_JOGO)
+            if n is None or k is None:
+                custo.configure(text=f"Use de 1 a {MAX_JOGOS} jogos, com {POR_JOGO} a {MAX_POR_JOGO} dezenas.")
+                return
+            c = combinacoes(k)
+            custo.configure(text=f"Para apostar: {reais(c * PRECO_SIMPLES)} por jogo ({numero(c)} combinação(ões) "
+                                 f"de 6), {reais(n * c * PRECO_SIMPLES)} no total. Chance da sena por jogo: "
+                                 f"1 em {numero(math.comb(60, 6) / c)}.")
+        quantidade.trace_add("write", atualizar_custo)
+        dezenas.trace_add("write", atualizar_custo)
+        atualizar_custo()
         aviso = ttk.Label(aba, style="Suave.TLabel", wraplength=780,
                           text="Os jogos gerados são salvos automaticamente.")
         aviso.pack(anchor="w", side="bottom", pady=(10, 0))
@@ -95,20 +126,18 @@ class App(tk.Tk):
         area.tag_configure("forte", font=(self.fonte, 11, "bold"))
         area.tag_configure("suave", font=(self.fonte, 10), foreground=SUAVE, spacing3=12)
         quadro.pack(fill="both", expand=True)
-        self.geradores[tipo] = (quantidade, area, aviso)
+        self.geradores[tipo] = (quantidade, dezenas, area, aviso)
 
     def gerar(self, tipo):
-        quantidade, area, aviso = self.geradores[tipo]
-        try:
-            n = int(quantidade.get())
-            if not 1 <= n <= MAX_JOGOS:
-                raise ValueError
-        except ValueError:
-            messagebox.showwarning("Quantidade inválida", f"Informe um número de 1 a {MAX_JOGOS}.")
+        quantidade, dezenas, area, aviso = self.geradores[tipo]
+        n, k = inteiro(quantidade.get(), 1, MAX_JOGOS), inteiro(dezenas.get(), POR_JOGO, MAX_POR_JOGO)
+        if n is None or k is None:
+            messagebox.showwarning("Valor inválido", f"Informe de 1 a {MAX_JOGOS} jogos, com {POR_JOGO} a "
+                                                     f"{MAX_POR_JOGO} dezenas cada.")
             return
         sortear = self.historico.gerar_aleatorio if tipo == ALEATORIO else self.historico.gerar
         try:
-            novos = self.salvos.adicionar(sortear(n), tipo)
+            novos = self.salvos.adicionar(sortear(n, dezenas=k), tipo)
         except OSError as erro:
             messagebox.showerror("Não foi possível salvar", str(erro))
             return
@@ -129,7 +158,7 @@ class App(tk.Tk):
         c = self.historico.comparar(dezenas)
         area.insert("end", f"Discrepância: {c['discrepancia']:.0f}%\n", "forte")
         if c["maior"] == 6:
-            detalhe = f"Igual ao jogo sorteado em {max(c['parecidos'])}!"
+            detalhe = f"Contém as 6 dezenas sorteadas em {max(c['parecidos'])}!"
         elif c["maior"] == 0:
             detalhe = "Nenhuma dezena em comum com qualquer sorteio."
         else:
@@ -145,9 +174,10 @@ class App(tk.Tk):
 
     def _bolas(self, pai, dezenas):
         raio = 20
-        tela = tk.Canvas(pai, width=6 * 52, height=2 * raio + 10, bg="white", highlightthickness=0)
+        linhas = math.ceil(len(dezenas) / BOLAS_POR_LINHA)
+        tela = tk.Canvas(pai, width=BOLAS_POR_LINHA * 52, height=linhas * 48 + 2, bg="white", highlightthickness=0)
         for i, d in enumerate(dezenas):
-            x, y = 24 + i * 52, raio + 3
+            x, y = 24 + i % BOLAS_POR_LINHA * 52, raio + 3 + i // BOLAS_POR_LINHA * 48
             tela.create_oval(x - raio, y - raio, x + raio, y + raio, fill=VERDE_ESCURO, outline="")
             tela.create_text(x, y, text=f"{d:02d}", fill="white", font=(self.fonte, 13, "bold"))
         return tela
@@ -177,36 +207,44 @@ class App(tk.Tk):
 
         quadro = ttk.Frame(aba)
         quadro.pack(fill="both", expand=True)
-        self.tabela = ttk.Treeview(quadro, columns=("id", "data", "tipo", "dezenas", "acertos"), show="headings")
-        for coluna, titulo, largura in (("id", "Jogo", 60), ("data", "Gerado em", 140), ("tipo", "Tipo", 120),
-                                        ("dezenas", "Dezenas", 200), ("acertos", "Acertos", 210)):
+        self.tabela = ttk.Treeview(quadro, columns=("id", "data", "tipo", "acertos", "premio", "dezenas"), show="headings")
+        for coluna, titulo, largura in (("id", "Jogo", 50), ("data", "Gerado em", 130), ("tipo", "Tipo", 115),
+                                        ("acertos", "Acertos", 165), ("premio", "Prêmio", 150),
+                                        ("dezenas", "Dezenas", 180)):
             self.tabela.heading(coluna, text=titulo)
-            self.tabela.column(coluna, width=largura, anchor="center")
+            self.tabela.column(coluna, width=largura, minwidth=largura, stretch=coluna == "dezenas", anchor="center")
         self.tabela.tag_configure("premiado", background=DOURADO)
         barra = ttk.Scrollbar(quadro, command=self.tabela.yview)
-        self.tabela.configure(yscrollcommand=barra.set)
+        barra_h = ttk.Scrollbar(quadro, orient="horizontal", command=self.tabela.xview)
+        self.tabela.configure(yscrollcommand=barra.set, xscrollcommand=barra_h.set)
         barra.pack(side="right", fill="y")
+        barra_h.pack(side="bottom", fill="x")
         self.tabela.pack(fill="both", expand=True)
         self.tabela.bind("<Double-1>", self._duplo_clique)
 
     def listar_salvos(self):
         self.tabela.delete(*self.tabela.get_children())
         premiados = 0
+        # Com jogos maiores, a coluna Dezenas cresce e a tabela rola para o lado.
+        maior = max((len(j["dezenas"]) for j in self.salvos.jogos), default=POR_JOGO)
+        largura = tkfont.Font(font=(self.fonte, 10)).measure("  ".join(["00"] * maior)) + 30
+        self.tabela.column("dezenas", width=max(180, largura), minwidth=max(180, largura))
         for jogo in reversed(self.salvos.jogos):
             data = datetime.fromisoformat(jogo["gerado_em"]).strftime("%d/%m/%Y %H:%M")
-            acertos, tag = "-", ()
+            acertos, premio, tag = "-", "-", ()
             if self.resultado:
                 certas = sorted(set(jogo["dezenas"]) & set(self.resultado))
                 acertos = str(len(certas))
                 if certas:
                     acertos += "  (" + " ".join(f"{d:02d}" for d in certas) + ")"
-                if len(certas) >= 4:
-                    acertos += "  " + {4: "QUADRA", 5: "QUINA", 6: "SENA"}[len(certas)]
+                ganhos = premios(len(jogo["dezenas"]), len(certas))
+                if ganhos:
+                    premio = " + ".join(f"{numero(q)} {NOMES_PREMIOS[n][q > 1]}" for n, q in ganhos.items())
                     tag = ("premiado",)
                     premiados += 1
             self.tabela.insert("", "end", iid=str(jogo["id"]), tags=tag, values=(
                 jogo["id"], data, "Aleatório puro" if jogo["tipo"] == ALEATORIO else "Com histórico",
-                "  ".join(f"{d:02d}" for d in jogo["dezenas"]), acertos))
+                acertos, premio, "  ".join(f"{d:02d}" for d in jogo["dezenas"])))
         resumo = f"{len(self.salvos.jogos)} jogo(s) salvo(s)"
         if self.resultado:
             resumo += f", {premiados} premiado(s)"
@@ -281,14 +319,16 @@ def autoteste():
     with tempfile.TemporaryDirectory() as pasta:
         app = App(Path(pasta) / "jogos.json")
         app.gerar(HISTORICO)
+        app.geradores[ALEATORIO][1].set("20")
         app.gerar(ALEATORIO)
-        assert app.geradores[ALEATORIO][1].get("1.0", "end").count("Discrepância") == 5
+        assert app.geradores[ALEATORIO][2].get("1.0", "end").count("Discrepância") == 5
         app.sorteadas.set(" ".join(map(str, app.salvos.jogos[0]["dezenas"])))
         app.conferir()
         app.update()
-        assert "SENA" in app.tabela.set("1", "acertos")
+        assert app.tabela.set("1", "premio") == "1 sena"
+        assert len(app.tabela.set("6", "dezenas").split()) == 20
         assert len(JogosSalvos(app.salvos.caminho).jogos) == 10
-        assert "720" in app.area_mat.get("1.0", "end")
+        assert "38.760 jogos" in app.area_mat.get("1.0", "end")
         app.destroy()
 
 

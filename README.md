@@ -1,6 +1,6 @@
 # Gerador de números da Mega da Virada
 
-Programa em Python que gera jogos de 6 dezenas de dois modos: com pesos calculados a partir dos sorteios anteriores da Mega da Virada (2009 a 2025) ou de forma totalmente aleatória. Os jogos ficam salvos para você conferir depois do sorteio.
+Programa em Python que gera jogos de 6 a 20 dezenas de dois modos: com pesos calculados a partir dos sorteios anteriores da Mega da Virada (2009 a 2025) ou de forma totalmente aleatória. Os jogos ficam salvos para você conferir depois do sorteio.
 
 > **Aviso:** o gerador não aumenta a chance de ganhar. Todo jogo de 6 dezenas tem a mesma chance, 1 em 50.063.860. A aba **Matemática** explica por quê.
 
@@ -13,15 +13,15 @@ O executável não tem assinatura digital, então o Windows pode mostrar o aviso
 
 ## Como usar
 
-**Gerar:** escolha a quantidade (1 a 50) e clique em **Gerar e salvar**. Usa o histórico e nunca repete uma combinação já sorteada na Mega da Virada.
+**Gerar:** escolha a quantidade de jogos (1 a 50) e de dezenas por jogo (6 a 20) e clique em **Gerar e salvar**. O programa mostra o custo da aposta e a chance da sena. Usa o histórico e descarta jogos que contenham uma combinação já sorteada na Mega da Virada.
 
 ![Aba Gerar](capturas/gerar.png)
 
-**Aleatório puro:** não usa o histórico; as 60 dezenas têm a mesma chance. Para cada jogo, mostra a discrepância: a porcentagem das dezenas que não aparecem no sorteio mais parecido (0% = igual a um jogo já sorteado, 100% = nenhuma dezena em comum).
+**Aleatório puro:** não usa o histórico; as 60 dezenas têm a mesma chance. Para cada jogo, mostra a discrepância: a porcentagem das 6 dezenas do sorteio mais parecido que não estão no jogo (0% = contém um jogo já sorteado, 100% = nenhuma dezena em comum).
 
 ![Aba Aleatório puro](capturas/aleatorio.png)
 
-**Jogos salvos:** depois do sorteio, digite as 6 dezenas e clique em **Conferir**. Os jogos com quadra, quina ou sena ficam destacados.
+**Jogos salvos:** depois do sorteio, digite as 6 dezenas e clique em **Conferir**. Os jogos com quadra, quina ou sena ficam destacados. Apostas com mais de 6 dezenas podem ganhar vários prêmios de uma vez, e a coluna **Prêmio** mostra todos.
 
 ![Aba Jogos salvos](capturas/salvos.png)
 
@@ -35,10 +35,12 @@ Os jogos são gravados em `MegaDaVirada/jogos_salvos.json`, na sua pasta de usu�
 
 1. Conta quantas vezes cada dezena saiu nas edições do histórico.
 2. O peso de cada dezena é `frequência + 1`. O `+1` mantém no jogo as que nunca saíram.
-3. Sorteia 6 dezenas, uma por vez e sem repetir, com chance proporcional ao peso, usando o gerador aleatório do sistema operacional.
-4. Se o jogo for igual a um já sorteado, descarta e gera outro.
+3. Sorteia as dezenas do jogo, uma por vez e sem repetir, com chance proporcional ao peso, usando o gerador aleatório do sistema operacional.
+4. Se o jogo contiver uma combinação já sorteada, descarta e gera outro.
 
 Na aba **Aleatório puro**, os passos 1, 2 e 4 não se aplicam: todas as dezenas têm a mesma chance.
+
+O custo usa R$ 6,00 por combinação de 6 dezenas. Se a Caixa mudar o preço, altere `PRECO_SIMPLES` em `nucleo.py`.
 
 Os pesos mudam o que o programa escolhe, não o que o globo sorteia: os sorteios são independentes.
 

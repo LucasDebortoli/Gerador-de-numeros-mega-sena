@@ -2,10 +2,11 @@ import random
 import tempfile
 import unittest
 from collections import Counter
-from itertools import combinations
+from itertools import combinations, permutations
 from pathlib import Path
 
-from nucleo import ALEATORIO, COMBINACOES, Historico, JogosSalvos, explicar, ler_dezenas
+from nucleo import (ALEATORIO, COMBINACOES, HISTORICO, Historico, JogosSalvos, combinacoes, explicar, ler_dezenas,
+                    premios)
 
 
 class Testes(unittest.TestCase):
@@ -40,6 +41,34 @@ class Testes(unittest.TestCase):
         self.h.soma_pesos = 36
         self.assertAlmostEqual(sum(map(self.h.prob_no_gerador, combinations(range(1, 9), 6))), 1)
 
+    def test_probabilidade_igual_a_soma_das_ordens(self):
+        jogo = [10, 33, 5, 7, 42, 60, 17]
+        soma_ordens = 0
+        for ordem in permutations(self.h.pesos[d] for d in jogo):
+            resta, p = self.h.soma_pesos, 1
+            for peso in ordem:
+                p *= peso / resta
+                resta -= peso
+            soma_ordens += p
+        self.assertAlmostEqual(self.h.prob_no_gerador(jogo) / soma_ordens, 1)
+
+    def test_jogos_com_mais_dezenas(self):
+        for k in range(6, 21):
+            for jogos in (self.h.gerar(20, dezenas=k), self.h.gerar_aleatorio(20, dezenas=k)):
+                self.assertTrue(all(len(j) == len(set(j)) == k for j in jogos))
+        for jogo in self.h.gerar(2000, dezenas=20):
+            self.assertLess(self.h.comparar(jogo)["maior"], 6)
+
+    def test_premios_conferem_com_contagem_direta(self):
+        sorteio = set(range(1, 7))
+        for marcadas in (6, 7, 10):
+            for acertos in range(7):
+                aposta = list(range(1, acertos + 1)) + list(range(20, 20 + marcadas - acertos))
+                contagem = Counter(len(sorteio & set(c)) for c in combinations(aposta, 6))
+                esperado = {n: contagem[n] for n in (6, 5, 4) if contagem[n]}
+                self.assertEqual(premios(marcadas, acertos), esperado)
+        self.assertEqual((combinacoes(7), combinacoes(20)), (7, 38760))
+
     def test_gerador_descarta_jogos_ja_sorteados(self):
         # Urna de 7 dezenas: só há 7 jogos possíveis; com 6 já sorteados, sobra um.
         self.h.pesos = dict.fromkeys(range(1, 8), 1)
@@ -61,7 +90,7 @@ class Testes(unittest.TestCase):
         self.assertEqual((c["discrepancia"], list(c["parecidos"])), (0, [2025]))
         c = self.h.comparar([7, 8, 26, 28, 39, 44])  # dezenas que nunca saíram
         self.assertEqual((c["discrepancia"], c["parecidos"], c["media_comuns"]), (100, {}, 0))
-        self.assertAlmostEqual(sum(self.h.referencia.values()), 100)
+        self.assertAlmostEqual(sum(self.h.referencia().values()), 100)
 
     def test_arquivo_da_versao_1_0(self):
         with tempfile.TemporaryDirectory() as p:
@@ -73,7 +102,7 @@ class Testes(unittest.TestCase):
     def test_salvar_reabrir_excluir(self):
         with tempfile.TemporaryDirectory() as p:
             arq = Path(p) / "sub" / "jogos.json"
-            JogosSalvos(arq).adicionar(self.h.gerar(3))
+            JogosSalvos(arq).adicionar(self.h.gerar(2) + self.h.gerar(1, dezenas=20))
             s = JogosSalvos(arq)
             self.assertEqual([j["id"] for j in s.jogos], [1, 2, 3])
             s.excluir([2])
@@ -88,7 +117,7 @@ class Testes(unittest.TestCase):
 
     def test_ler_dezenas(self):
         self.assertEqual(ler_dezenas("59, 09-13 21;32 33"), [9, 13, 21, 32, 33, 59])
-        for ruim in ("", "1 2 3 4 5", "1 1 2 3 4 5", "0 1 2 3 4 5", "1 2 3 4 5 61", "a b c d e f"):
+        for ruim in ("", "1 2 3 4 5", "1 1 2 3 4 5", "0 1 2 3 4 5", "1 2 3 4 5 61", "1 2 3 4 5 6 7", "a b c d e f"):
             with self.assertRaises(ValueError):
                 ler_dezenas(ruim)
 
@@ -96,6 +125,11 @@ class Testes(unittest.TestCase):
         self.assertIn("50.063.860", " ".join(t for _, t in explicar(self.h)))
         puro = {"id": 1, "tipo": ALEATORIO, "ordem": [6, 5, 4, 3, 2, 1], "dezenas": [1, 2, 3, 4, 5, 6]}
         self.assertIn("1 ÷ 55", " ".join(t for _, t in explicar(self.h, puro)))
+        for tipo in (HISTORICO, ALEATORIO):
+            jogo = {"id": 1, "tipo": tipo, "ordem": list(range(7, 0, -1)), "dezenas": list(range(1, 8))}
+            texto = " ".join(t for _, t in explicar(self.h, jogo))
+            for trecho in ("1 em 7.151.980", "1 em 44.981", "1 em 1.038", "R$ 42,00"):  # tabela da Caixa
+                self.assertIn(trecho, texto)
 
 
 if __name__ == "__main__":

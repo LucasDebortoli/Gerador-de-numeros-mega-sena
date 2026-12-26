@@ -14,9 +14,10 @@ with tempfile.TemporaryDirectory() as pasta:
     app = App(Path(pasta) / "jogos.json")
     app.geometry("860x680+20+20")
     app.attributes("-topmost", True)
+    app.geradores[ALEATORIO][1].set("12")
     app.gerar(ALEATORIO)
     app.gerar(HISTORICO)
-    for _, _, aviso in app.geradores.values():
+    for *_, aviso in app.geradores.values():
         aviso.configure(text="Os jogos gerados são salvos automaticamente.")
     primeiro = app.salvos.jogos[0]["dezenas"]
     outras = [d for d in range(1, 61) if d not in primeiro][:2]
