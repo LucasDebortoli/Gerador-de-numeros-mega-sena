@@ -10,7 +10,7 @@ from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 
-VERSAO = "1.2.0"
+VERSAO = "1.2.1"
 TOTAL_DEZENAS = 60
 POR_JOGO = 6  # dezenas sorteadas em cada concurso
 MAX_POR_JOGO = 20  # máximo que se pode marcar numa aposta

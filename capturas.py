@@ -12,7 +12,7 @@ saida = Path("capturas")
 saida.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as pasta:
     app = App(Path(pasta) / "jogos.json")
-    app.geometry("860x680+20+20")
+    app.geometry("960x700+20+20")
     app.attributes("-topmost", True)
     app.geradores[ALEATORIO][1].set("12")
     app.gerar(ALEATORIO)

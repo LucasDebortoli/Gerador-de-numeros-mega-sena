@@ -31,7 +31,7 @@ class App(tk.Tk):
     def __init__(self, arquivo_jogos=None):
         super().__init__()
         self.title(f"Gerador da Mega da Virada {VERSAO}")
-        self.geometry("860x680")
+        self.geometry("960x700")
         self.minsize(720, 520)
         self.configure(bg=FUNDO)
         self.fonte = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
@@ -212,7 +212,8 @@ class App(tk.Tk):
                                         ("acertos", "Acertos", 165), ("premio", "Prêmio", 150),
                                         ("dezenas", "Dezenas", 180)):
             self.tabela.heading(coluna, text=titulo)
-            self.tabela.column(coluna, width=largura, minwidth=largura, stretch=coluna == "dezenas", anchor="center")
+            self.tabela.column(coluna, width=largura, minwidth=largura, stretch=coluna == "dezenas",
+                               anchor="w" if coluna == "dezenas" else "center")
         self.tabela.tag_configure("premiado", background=DOURADO)
         barra = ttk.Scrollbar(quadro, command=self.tabela.yview)
         barra_h = ttk.Scrollbar(quadro, orient="horizontal", command=self.tabela.xview)
