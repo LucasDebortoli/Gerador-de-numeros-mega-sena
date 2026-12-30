@@ -10,7 +10,7 @@ from datetime import datetime
 from fractions import Fraction
 from pathlib import Path
 
-VERSAO = "1.2.1"
+VERSAO = "1.3.0"
 TOTAL_DEZENAS = 60
 POR_JOGO = 6  # dezenas sorteadas em cada concurso
 MAX_POR_JOGO = 20  # máximo que se pode marcar numa aposta
@@ -197,6 +197,22 @@ def premios(marcadas, acertos):
     """Prêmios de uma aposta: {6: senas, 5: quinas, 4: quadras}, só os que houver."""
     contagem = {n: math.comb(acertos, n) * math.comb(marcadas - acertos, POR_JOGO - n) for n in (6, 5, 4)}
     return {n: c for n, c in contagem.items() if c}
+
+
+def testar_numeros(numeros, jogos):
+    """Compara os números escolhidos com cada jogo, do mais parecido para o menos.
+
+    Um jogo "bate" quando os dois lados têm pelo menos uma combinação de 6 em comum.
+    """
+    numeros = set(numeros)
+    resultado = []
+    for jogo in jogos:
+        comuns = sorted(numeros & set(jogo["dezenas"]))
+        resultado.append({"jogo": jogo, "comuns": comuns, "bate": len(comuns) >= POR_JOGO,
+                          "igual": numeros == set(jogo["dezenas"])})
+    # Empates: primeiro o jogo idêntico, depois o mais recente.
+    resultado.sort(key=lambda r: (len(r["comuns"]), r["igual"], r["jogo"]["id"]), reverse=True)
+    return resultado
 
 
 def validar_dezenas(dezenas, maximo=POR_JOGO):

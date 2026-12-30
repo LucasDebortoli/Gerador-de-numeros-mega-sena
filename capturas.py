@@ -23,7 +23,8 @@ with tempfile.TemporaryDirectory() as pasta:
     outras = [d for d in range(1, 61) if d not in primeiro][:2]
     app.sorteadas.set(" ".join(f"{d:02d}" for d in primeiro[:4] + outras))
     app.conferir()
-    for i, nome in enumerate(("gerar", "aleatorio", "salvos", "matematica")):
+    app.definir_teste(app.salvos.jogos[-1]["dezenas"])
+    for i, nome in enumerate(("gerar", "aleatorio", "testar", "salvos", "matematica")):
         app.abas.select(i)
         app.update()
         app.after(500)

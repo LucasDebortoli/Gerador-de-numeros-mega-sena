@@ -6,7 +6,7 @@ from itertools import combinations, permutations
 from pathlib import Path
 
 from nucleo import (ALEATORIO, COMBINACOES, HISTORICO, Historico, JogosSalvos, combinacoes, explicar, ler_dezenas,
-                    premios)
+                    premios, testar_numeros)
 
 
 class Testes(unittest.TestCase):
@@ -68,6 +68,15 @@ class Testes(unittest.TestCase):
                 esperado = {n: contagem[n] for n in (6, 5, 4) if contagem[n]}
                 self.assertEqual(premios(marcadas, acertos), esperado)
         self.assertEqual((combinacoes(7), combinacoes(20)), (7, 38760))
+
+    def test_testar_numeros(self):
+        jogos = [{"id": i, "dezenas": d} for i, d in enumerate(
+            ([1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 60], [50, 51, 52, 53, 54, 55]), 1)]
+        r = testar_numeros([6, 5, 4, 3, 2, 1], jogos)
+        self.assertEqual([x["jogo"]["id"] for x in r], [2, 1, 3, 4])
+        self.assertEqual([(x["bate"], x["igual"]) for x in r],
+                         [(True, True), (True, False), (False, False), (False, False)])
+        self.assertEqual(r[2]["comuns"], [1, 2, 3, 4, 5])
 
     def test_gerador_descarta_jogos_ja_sorteados(self):
         # Urna de 7 dezenas: só há 7 jogos possíveis; com 6 já sorteados, sobra um.

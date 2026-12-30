@@ -1,6 +1,7 @@
 """Gerador de números da Mega da Virada: interface gráfica."""
 
 import math
+import random
 import sys
 import tempfile
 import tkinter as tk
@@ -9,7 +10,7 @@ from pathlib import Path
 from tkinter import font as tkfont, messagebox, ttk
 
 from nucleo import (ALEATORIO, HISTORICO, MAX_POR_JOGO, POR_JOGO, PRECO_SIMPLES, VERSAO, Historico, JogosSalvos,
-                    combinacoes, explicar, ler_dezenas, numero, premios, reais)
+                    combinacoes, explicar, ler_dezenas, numero, premios, reais, testar_numeros)
 
 VERDE, VERDE_ESCURO = "#209869", "#12573d"
 FUNDO, TEXTO, SUAVE, DOURADO = "#f5f7f6", "#1d2b25", "#5c6b64", "#f2c230"
@@ -47,12 +48,13 @@ class App(tk.Tk):
         edicoes = len(self.historico.concursos)
         self.media_geral = sum(self.historico.frequencia.values()) / 60
         self.geradores = {}
-        self._aba_gerador(HISTORICO, "Gerar", "Gerar jogos",
+        self._aba_gerador(HISTORICO, "Gerar com estatística", "Gerar jogos com estatística",
                           f"Dezenas aleatórias, com pesos tirados das {edicoes} edições anteriores da Mega da "
                           "Virada. Jogos com uma combinação que já foi sorteada são descartados.")
         self._aba_gerador(ALEATORIO, "Aleatório puro", "Gerar jogos totalmente aleatórios",
                           "Sem usar o histórico: as 60 dezenas têm a mesma chance. A discrepância mostra o quanto "
                           "cada jogo difere do sorteio mais parecido (0% = contém o sorteio, 100% = nenhuma dezena em comum).")
+        self._aba_testar()
         self._aba_salvos()
         self._aba_matematica()
         self.listar_salvos()
@@ -87,7 +89,7 @@ class App(tk.Tk):
         texto.pack(fill="both", expand=True)
         return quadro, texto
 
-    # --- Abas Gerar e Aleatório puro -----------------------------------------
+    # --- Abas Gerar com estatística e Aleatório puro -------------------------
     def _aba_gerador(self, tipo, nome, titulo, descricao):
         aba = ttk.Frame(self.abas, padding=16)
         self.abas.add(aba, text=nome)
@@ -182,6 +184,115 @@ class App(tk.Tk):
             tela.create_text(x, y, text=f"{d:02d}", fill="white", font=(self.fonte, 13, "bold"))
         return tela
 
+    # --- Aba Testar números --------------------------------------------------
+    def _aba_testar(self):
+        aba = ttk.Frame(self.abas, padding=16)
+        self.abas.add(aba, text="Testar números")
+        ttk.Label(aba, text="Testar meus números", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(aba, text=f"Marque de {POR_JOGO} a {MAX_POR_JOGO} números para ver se batem com algum jogo que "
+                            "você gerou.", style="Suave.TLabel").pack(anchor="w", pady=(2, 12))
+        topo = ttk.Frame(aba)
+        topo.pack(fill="x", pady=(0, 12))
+        volante = ttk.Frame(topo)
+        volante.pack(side="left")
+        self.marcados, self.botoes = {}, {}
+        for d in range(1, 61):
+            self.marcados[d] = tk.BooleanVar()
+            botao = tk.Checkbutton(volante, text=f"{d:02d}", variable=self.marcados[d], indicatoron=False, width=3,
+                                   pady=3, relief="flat", offrelief="flat", bd=1, bg="white", fg=TEXTO,
+                                   selectcolor=VERDE_ESCURO, activebackground="#dfe6e2",
+                                   font=(self.fonte, 10, "bold"), command=lambda d=d: self._marcar(d))
+            botao.grid(row=(d - 1) // 10, column=(d - 1) % 10, padx=2, pady=2)
+            self.botoes[d] = botao
+
+        lado = ttk.Frame(topo)
+        lado.pack(side="left", fill="both", expand=True, padx=(20, 0))
+        self.veredito = ttk.Label(lado, font=(self.fonte, 13, "bold"), foreground=VERDE_ESCURO, justify="left")
+        self.veredito.pack(anchor="w", fill="x")
+        self.detalhe = ttk.Label(lado, justify="left")
+        self.detalhe.pack(anchor="w", fill="x", pady=(6, 12))
+        lado.bind("<Configure>", lambda e: [r.configure(wraplength=max(e.width - 4, 100))
+                                            for r in (self.veredito, self.detalhe)])
+        acoes = ttk.Frame(lado)
+        acoes.pack(anchor="w")
+        ttk.Button(acoes, text="Sortear 6 números", style="Principal.TButton",
+                   command=self.sortear_teste).pack(side="left")
+        ttk.Button(acoes, text="Limpar", command=lambda: self.definir_teste(())).pack(side="left", padx=8)
+
+        quadro = ttk.Frame(aba)
+        quadro.pack(fill="both", expand=True)
+        self.tabela_teste = ttk.Treeview(quadro, columns=("id", "tipo", "total", "comuns", "resultado"),
+                                         show="headings", height=5)
+        for coluna, titulo, largura in (("id", "Jogo", 60), ("tipo", "Tipo", 130), ("total", "Em comum", 100),
+                                        ("comuns", "Números em comum", 260), ("resultado", "Resultado", 220)):
+            self.tabela_teste.heading(coluna, text=titulo)
+            self.tabela_teste.column(coluna, width=largura, anchor="center")
+        self.tabela_teste.tag_configure("bate", background=DOURADO)
+        barra = ttk.Scrollbar(quadro, command=self.tabela_teste.yview)
+        self.tabela_teste.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        self.tabela_teste.pack(fill="both", expand=True)
+
+    def _marcar(self, dezena):
+        if sum(v.get() for v in self.marcados.values()) > MAX_POR_JOGO:
+            self.marcados[dezena].set(False)
+            messagebox.showinfo("Limite", f"O máximo é {MAX_POR_JOGO} números.")
+        self.testar()
+
+    def definir_teste(self, dezenas):
+        for d, marcado in self.marcados.items():
+            marcado.set(d in dezenas)
+        self.testar()
+
+    def sortear_teste(self):
+        self.definir_teste(random.SystemRandom().sample(range(1, 61), POR_JOGO))
+
+    def testar(self):
+        """Refaz a comparação; chamado ao marcar um número e quando os jogos salvos mudam."""
+        numeros = [d for d, v in self.marcados.items() if v.get()]
+        for d, botao in self.botoes.items():
+            cor = "white" if self.marcados[d].get() else TEXTO
+            botao.configure(fg=cor, activeforeground=TEXTO)
+        self.tabela_teste.delete(*self.tabela_teste.get_children())
+        if not self.salvos.jogos:
+            self._mostrar_veredito("Nenhum jogo salvo", "Gere jogos primeiro para ter com o que comparar.")
+            return
+        if len(numeros) < POR_JOGO:
+            self._mostrar_veredito(f"{len(numeros)} de {POR_JOGO} números marcados",
+                                   f"Marque mais {POR_JOGO - len(numeros)} para testar, ou sorteie.")
+            return
+
+        resultado = testar_numeros(numeros, self.salvos.jogos)
+        for r in resultado:
+            n = len(r["comuns"])
+            if r["igual"]:
+                texto = "Bate: jogo igual"
+            elif r["bate"]:
+                texto = f"Bate: {numero(combinacoes(n))} combinação(ões)"
+            else:
+                texto = "Não bate"
+            jogo = r["jogo"]
+            self.tabela_teste.insert("", "end", tags=("bate",) if r["bate"] else (), values=(
+                jogo["id"], "Aleatório puro" if jogo["tipo"] == ALEATORIO else "Com estatística", n,
+                "  ".join(f"{d:02d}" for d in r["comuns"]) or "-", texto))
+
+        escolhidos = f"Seus {len(numeros)} números: " + " ".join(f"{d:02d}" for d in numeros) + "."
+        batem = [r for r in resultado if r["bate"]]
+        if batem:
+            ids = ", ".join(str(r["jogo"]["id"]) for r in batem[:5]) + (" e outros" if len(batem) > 5 else "")
+            self._mostrar_veredito(f"Bate com {len(batem)} de {len(resultado)} jogo(s)",
+                                   f"{escolhidos}\nTêm 6 ou mais números iguais aos do(s) jogo(s) {ids}.")
+        else:
+            melhor = resultado[0]
+            n = len(melhor["comuns"])
+            parecido = (f"O mais parecido é o jogo {melhor['jogo']['id']}, com {n} em comum." if n
+                        else "Nenhum jogo tem números em comum com eles.")
+            self._mostrar_veredito(f"Não bate com nenhum dos {len(resultado)} jogo(s)", f"{escolhidos}\n{parecido}")
+
+    def _mostrar_veredito(self, titulo, detalhe):
+        self.veredito.configure(text=titulo)
+        self.detalhe.configure(text=detalhe)
+
     # --- Aba Jogos salvos ----------------------------------------------------
     def _aba_salvos(self):
         aba = ttk.Frame(self.abas, padding=16)
@@ -244,12 +355,13 @@ class App(tk.Tk):
                     tag = ("premiado",)
                     premiados += 1
             self.tabela.insert("", "end", iid=str(jogo["id"]), tags=tag, values=(
-                jogo["id"], data, "Aleatório puro" if jogo["tipo"] == ALEATORIO else "Com histórico",
+                jogo["id"], data, "Aleatório puro" if jogo["tipo"] == ALEATORIO else "Com estatística",
                 acertos, premio, "  ".join(f"{d:02d}" for d in jogo["dezenas"])))
         resumo = f"{len(self.salvos.jogos)} jogo(s) salvo(s)"
         if self.resultado:
             resumo += f", {premiados} premiado(s)"
         self.resumo.configure(text=resumo)
+        self.testar()
 
     def conferir(self):
         try:
@@ -329,6 +441,11 @@ def autoteste():
         assert app.tabela.set("1", "premio") == "1 sena"
         assert len(app.tabela.set("6", "dezenas").split()) == 20
         assert len(JogosSalvos(app.salvos.caminho).jogos) == 10
+        app.definir_teste(app.salvos.jogos[0]["dezenas"])
+        assert app.veredito["text"].startswith("Bate com")
+        assert app.tabela_teste.set(app.tabela_teste.get_children()[0], "resultado") == "Bate: jogo igual"
+        app.sortear_teste()
+        assert len(app.tabela_teste.get_children()) == 10
         assert "38.760 jogos" in app.area_mat.get("1.0", "end")
         app.destroy()
 

@@ -13,13 +13,17 @@ O executável não tem assinatura digital, então o Windows pode mostrar o aviso
 
 ## Como usar
 
-**Gerar:** escolha a quantidade de jogos (1 a 50) e de dezenas por jogo (6 a 20) e clique em **Gerar e salvar**. O programa mostra o custo da aposta e a chance da sena. Usa o histórico e descarta jogos que contenham uma combinação já sorteada na Mega da Virada.
+**Gerar com estatística:** escolha a quantidade de jogos (1 a 50) e de dezenas por jogo (6 a 20) e clique em **Gerar e salvar**. O programa mostra o custo da aposta e a chance da sena. Usa o histórico e descarta jogos que contenham uma combinação já sorteada na Mega da Virada.
 
-![Aba Gerar](capturas/gerar.png)
+![Aba Gerar com estatística](capturas/gerar.png)
 
 **Aleatório puro:** não usa o histórico; as 60 dezenas têm a mesma chance. Para cada jogo, mostra a discrepância: a porcentagem das 6 dezenas do sorteio mais parecido que não estão no jogo (0% = contém um jogo já sorteado, 100% = nenhuma dezena em comum).
 
 ![Aba Aleatório puro](capturas/aleatorio.png)
+
+**Testar números:** marque de 6 a 20 números no volante, ou clique em **Sortear 6 números**, para ver se eles batem com algum jogo que você gerou. "Bater" é ter pelo menos 6 números iguais aos do jogo. A lista mostra todos os jogos, do mais parecido para o menos.
+
+![Aba Testar números](capturas/testar.png)
 
 **Jogos salvos:** depois do sorteio, digite as 6 dezenas e clique em **Conferir**. Os jogos com quadra, quina ou sena ficam destacados. Apostas com mais de 6 dezenas podem ganhar vários prêmios de uma vez, e a coluna **Prêmio** mostra todos.
 
