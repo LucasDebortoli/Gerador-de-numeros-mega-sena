@@ -8,9 +8,10 @@ import sys
 from collections import Counter
 from datetime import datetime
 from fractions import Fraction
+from itertools import combinations
 from pathlib import Path
 
-VERSAO = "1.3.0"
+VERSAO = "1.4.0"
 TOTAL_DEZENAS = 60
 POR_JOGO = 6  # dezenas sorteadas em cada concurso
 MAX_POR_JOGO = 20  # máximo que se pode marcar numa aposta
@@ -215,6 +216,76 @@ def testar_numeros(numeros, jogos):
     return resultado
 
 
+def _posicao(jogo):
+    """Posição de uma combinação de 6 dezenas entre as 50.063.860 possíveis (a partir de 0)."""
+    return sum(math.comb(d - 1, i) for i, d in enumerate(sorted(jogo), 1))
+
+
+def _combinacao(posicao):
+    """Inverso de _posicao."""
+    dezenas = []
+    for i in range(POR_JOGO, 0, -1):
+        c = i - 1
+        while math.comb(c + 1, i) <= posicao:
+            c += 1
+        posicao -= math.comb(c, i)
+        dezenas.append(c + 1)
+    return sorted(dezenas)
+
+
+class Simulacao:
+    """Repete sorteios de 6 dezenas até sair uma combinação coberta por algum dos jogos.
+
+    Cada sorteio é um número ao acaso entre as 50.063.860 combinações, todas com a mesma
+    chance, o que equivale a tirar 6 bolas do globo e permite milhões de sorteios por segundo.
+    """
+
+    def __init__(self, jogos, rng=None):
+        self.rng = rng or random.Random()  # semente vinda do sistema operacional
+        self.sorteios = 0
+        self.resultado = None  # as 6 dezenas do sorteio que acertou
+        self.cobertas = 0
+        self._mapa = bytearray(COMBINACOES)  # 1 = combinação coberta por algum jogo
+        self._pendentes = [sorted(j["dezenas"]) for j in jogos]
+
+    @property
+    def preparando(self):
+        return bool(self._pendentes)
+
+    def preparar(self):
+        """Marca no mapa as combinações de um jogo; repetidas entre jogos contam uma vez."""
+        # ti[d] é a parcela da dezena d quando ela é a i-ésima do jogo (ver _posicao)
+        t1, t2, t3, t4, t5, t6 = ([0] + [math.comb(d - 1, i) for d in range(1, TOTAL_DEZENAS + 1)]
+                                  for i in range(1, POR_JOGO + 1))
+        mapa = self._mapa
+        for a, b, c, d, e, f in combinations(self._pendentes.pop(), POR_JOGO):
+            mapa[t1[a] + t2[b] + t3[c] + t4[d] + t5[e] + t6[f]] = 1
+        if not self._pendentes:
+            self.cobertas = mapa.count(1)
+
+    @property
+    def chance(self):
+        """Chance de um único sorteio acertar algum jogo."""
+        return self.cobertas / COMBINACOES
+
+    @property
+    def chance_acumulada(self):
+        """Chance de já ter havido um acerto depois desta quantidade de sorteios."""
+        return -math.expm1(self.sorteios * math.log1p(-self.chance))
+
+    def sortear(self, quantidade):
+        """Faz até `quantidade` sorteios; devolve True se algum acertou."""
+        aleatorio, mapa = self.rng.random, self._mapa
+        posicoes = [int(aleatorio() * COMBINACOES) for _ in range(quantidade)]
+        if not any(map(mapa.__getitem__, posicoes)):
+            self.sorteios += quantidade
+            return False
+        indice = next(i for i, p in enumerate(posicoes) if mapa[p])
+        self.sorteios += indice + 1
+        self.resultado = _combinacao(posicoes[indice])
+        return True
+
+
 def validar_dezenas(dezenas, maximo=POR_JOGO):
     """Exige de 6 a `maximo` dezenas diferentes, entre 1 e 60."""
     if not POR_JOGO <= len(dezenas) <= maximo or len(set(dezenas)) != len(dezenas):
@@ -238,6 +309,16 @@ def ler_dezenas(texto):
 def numero(valor, casas=0):
     """Formata no padrão brasileiro: 50.063.860 / 1,23."""
     return f"{valor:,.{casas}f}".translate(str.maketrans(",.", ".,"))
+
+
+def porcentagem(fracao):
+    """Porcentagem com casas suficientes para não virar zero: 12,34% / 0,000002%."""
+    valor = fracao * 100
+    casas = max(2, 1 - math.floor(math.log10(valor))) if valor else 2
+    texto = numero(valor, casas)
+    if casas > 2:
+        texto = texto.rstrip("0")
+    return texto + "%"
 
 
 def reais(valor):

@@ -6,7 +6,7 @@ from itertools import combinations, permutations
 from pathlib import Path
 
 from nucleo import (ALEATORIO, COMBINACOES, HISTORICO, Historico, JogosSalvos, combinacoes, explicar, ler_dezenas,
-                    premios, testar_numeros)
+                    premios, Simulacao, _combinacao, _posicao, porcentagem, testar_numeros)
 
 
 class Testes(unittest.TestCase):
@@ -68,6 +68,46 @@ class Testes(unittest.TestCase):
                 esperado = {n: contagem[n] for n in (6, 5, 4) if contagem[n]}
                 self.assertEqual(premios(marcadas, acertos), esperado)
         self.assertEqual((combinacoes(7), combinacoes(20)), (7, 38760))
+
+    def test_posicao_e_unica_e_reversivel(self):
+        self.assertEqual(_posicao([1, 2, 3, 4, 5, 6]), 0)
+        self.assertEqual(_posicao(range(55, 61)), COMBINACOES - 1)
+        # As combinações de 12 dezenas ocupam exatamente as primeiras C(12,6) posições.
+        self.assertEqual({_posicao(c) for c in combinations(range(1, 13), 6)}, set(range(924)))
+        for jogo in self.h.gerar_aleatorio(500):
+            self.assertEqual(_combinacao(_posicao(jogo)), sorted(jogo))
+
+    def simular(self, jogos, semente):
+        s = Simulacao(jogos, random.Random(semente))
+        while s.preparando:
+            s.preparar()
+        return s
+
+    def test_simulacao_para_num_jogo_da_lista(self):
+        jogos = [{"dezenas": list(range(1, 21))}, {"dezenas": list(range(15, 35))}]
+        s = self.simular(jogos, 1)
+        # As 6 dezenas em comum (15 a 20) formam uma combinação, contada uma vez só.
+        self.assertEqual(s.cobertas, 2 * 38760 - 1)
+        while not s.sortear(1000):
+            pass
+        self.assertTrue(any(set(s.resultado) <= set(j["dezenas"]) for j in jogos))
+        self.assertGreater(s.sorteios, 0)
+
+    def test_simulacao_segue_a_chance_teorica(self):
+        s = self.simular([{"dezenas": list(range(1, 21))}], 7)  # 1 em 1.292
+        total, acertos = 0, 3000
+        for _ in range(acertos):
+            s.sorteios = 0
+            while not s.sortear(500):
+                pass
+            total += s.sorteios
+        self.assertAlmostEqual(total / acertos * s.chance, 1, delta=0.08)  # desvio padrão ~0,018
+        s.sorteios = 1292
+        self.assertAlmostEqual(s.chance_acumulada, 0.632, places=3)
+
+    def test_porcentagem(self):
+        self.assertEqual([porcentagem(x) for x in (1 / COMBINACOES, 5 / COMBINACOES, 0.5, 1 / 1292)],
+                         ["0,000002%", "0,00001%", "50,00%", "0,077%"])
 
     def test_testar_numeros(self):
         jogos = [{"id": i, "dezenas": d} for i, d in enumerate(

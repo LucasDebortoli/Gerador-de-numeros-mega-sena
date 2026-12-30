@@ -23,6 +23,8 @@ O executável não tem assinatura digital, então o Windows pode mostrar o aviso
 
 **Testar números:** marque de 6 a 20 números no volante, ou clique em **Sortear 6 números**, para ver se eles batem com algum jogo que você gerou. "Bater" é ter pelo menos 6 números iguais aos do jogo. A lista mostra todos os jogos, do mais parecido para o menos.
 
+O botão **Repetir até um jogo sair** simula sorteios de 6 números, um atrás do outro, até sair algum dos seus jogos salvos. Ele mostra quantos sorteios foram feitos, a chance por sorteio e a chance de um jogo já ter saído nessa quantidade de sorteios. Com poucos jogos de 6 dezenas são milhões de sorteios, o que pode levar de segundos a cerca de um minuto; dá para parar quando quiser.
+
 ![Aba Testar números](capturas/testar.png)
 
 **Jogos salvos:** depois do sorteio, digite as 6 dezenas e clique em **Conferir**. Os jogos com quadra, quina ou sena ficam destacados. Apostas com mais de 6 dezenas podem ganhar vários prêmios de uma vez, e a coluna **Prêmio** mostra todos.

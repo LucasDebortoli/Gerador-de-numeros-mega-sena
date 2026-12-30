@@ -4,13 +4,15 @@ import math
 import random
 import sys
 import tempfile
+import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import font as tkfont, messagebox, ttk
 
 from nucleo import (ALEATORIO, HISTORICO, MAX_POR_JOGO, POR_JOGO, PRECO_SIMPLES, VERSAO, Historico, JogosSalvos,
-                    combinacoes, explicar, ler_dezenas, numero, premios, reais, testar_numeros)
+                    Simulacao, combinacoes, explicar, ler_dezenas, numero, porcentagem, premios, reais,
+                    testar_numeros)
 
 VERDE, VERDE_ESCURO = "#209869", "#12573d"
 FUNDO, TEXTO, SUAVE, DOURADO = "#f5f7f6", "#1d2b25", "#5c6b64", "#f2c230"
@@ -41,6 +43,7 @@ class App(tk.Tk):
         self.historico = Historico()
         self.salvos = JogosSalvos(arquivo_jogos)
         self.resultado = None
+        self.simulacao = None
 
         self._estilo()
         self.abas = ttk.Notebook(self)
@@ -140,6 +143,7 @@ class App(tk.Tk):
         sortear = self.historico.gerar_aleatorio if tipo == ALEATORIO else self.historico.gerar
         try:
             novos = self.salvos.adicionar(sortear(n, dezenas=k), tipo)
+            self.parar_simulacao()  # a lista mudou
         except OSError as erro:
             messagebox.showerror("Não foi possível salvar", str(erro))
             return
@@ -217,7 +221,9 @@ class App(tk.Tk):
         acoes.pack(anchor="w")
         ttk.Button(acoes, text="Sortear 6 números", style="Principal.TButton",
                    command=self.sortear_teste).pack(side="left")
-        ttk.Button(acoes, text="Limpar", command=lambda: self.definir_teste(())).pack(side="left", padx=8)
+        ttk.Button(acoes, text="Limpar", command=self.limpar_teste).pack(side="left", padx=8)
+        self.botao_repetir = ttk.Button(lado, text="Repetir até um jogo sair", command=self.alternar_simulacao)
+        self.botao_repetir.pack(anchor="w", pady=(8, 0))
 
         quadro = ttk.Frame(aba)
         quadro.pack(fill="both", expand=True)
@@ -233,7 +239,68 @@ class App(tk.Tk):
         barra.pack(side="right", fill="y")
         self.tabela_teste.pack(fill="both", expand=True)
 
+    def alternar_simulacao(self):
+        """Começa a repetir sorteios ou, se já estiver repetindo, para."""
+        if self.simulacao:
+            self.parar_simulacao()
+            return
+        if not self.salvos.jogos:
+            messagebox.showinfo("Nenhum jogo salvo", "Gere jogos primeiro para ter com o que comparar.")
+            return
+        self.definir_teste(())
+        self.simulacao = Simulacao(self.salvos.jogos)
+        self.botao_repetir.configure(text="Parar")
+        self._avancar_simulacao(self.simulacao)
+
+    def _avancar_simulacao(self, sim):
+        """Trabalha em fatias curtas, para a janela continuar respondendo."""
+        if sim is not self.simulacao:
+            return  # foi parada
+        acertou, limite = False, time.perf_counter() + 0.05
+        while not acertou and time.perf_counter() < limite:
+            if sim.preparando:
+                sim.preparar()
+            else:
+                acertou = sim.sortear(20000)
+        if acertou:
+            self._encerrar_simulacao()
+            self.definir_teste(sim.resultado)
+            sorteados = set(sim.resultado)
+            ids = [str(j["id"]) for j in self.salvos.jogos if sorteados <= set(j["dezenas"])]
+            quais = f"o jogo {ids[0]}" if len(ids) == 1 else "os jogos " + ", ".join(ids)
+            self._mostrar_veredito(f"Saiu {quais}, após {numero(sim.sorteios)} sorteio(s)",
+                                   "Números sorteados: " + " ".join(f"{d:02d}" for d in sim.resultado) + ".\n"
+                                   + self._resumo_simulacao(sim))
+            return
+        if sim.preparando:
+            self._mostrar_veredito("Preparando os jogos...", "")
+        else:
+            self._mostrar_veredito(f"Sorteando: {numero(sim.sorteios)}", self._resumo_simulacao(sim))
+        self.after(5, self._avancar_simulacao, sim)
+
+    def _resumo_simulacao(self, sim):
+        acumulada = sim.chance_acumulada
+        acumulada = "mais de 99,99%" if acumulada > 0.9999 else porcentagem(acumulada)
+        return (f"Chance por sorteio: {porcentagem(sim.chance)} (1 em {numero(1 / sim.chance)}).\n"
+                f"Chance de sair em até {numero(sim.sorteios)} sorteio(s): {acumulada}.")
+
+    def _encerrar_simulacao(self):
+        self.simulacao = None
+        self.botao_repetir.configure(text="Repetir até um jogo sair")
+
+    def parar_simulacao(self):
+        sim = self.simulacao
+        if not sim:
+            return
+        self._encerrar_simulacao()
+        if sim.sorteios:
+            self._mostrar_veredito(f"Parado: nenhum jogo saiu em {numero(sim.sorteios)} sorteio(s)",
+                                   self._resumo_simulacao(sim))
+        else:
+            self.testar()
+
     def _marcar(self, dezena):
+        self.parar_simulacao()
         if sum(v.get() for v in self.marcados.values()) > MAX_POR_JOGO:
             self.marcados[dezena].set(False)
             messagebox.showinfo("Limite", f"O máximo é {MAX_POR_JOGO} números.")
@@ -244,7 +311,12 @@ class App(tk.Tk):
             marcado.set(d in dezenas)
         self.testar()
 
+    def limpar_teste(self):
+        self.parar_simulacao()
+        self.definir_teste(())
+
     def sortear_teste(self):
+        self.parar_simulacao()
         self.definir_teste(random.SystemRandom().sample(range(1, 61), POR_JOGO))
 
     def testar(self):
@@ -385,6 +457,7 @@ class App(tk.Tk):
             return
         try:
             self.salvos.excluir(ids)
+            self.parar_simulacao()  # a lista mudou
         except OSError as erro:
             messagebox.showerror("Não foi possível excluir", str(erro))
             return
@@ -446,6 +519,11 @@ def autoteste():
         assert app.tabela_teste.set(app.tabela_teste.get_children()[0], "resultado") == "Bate: jogo igual"
         app.sortear_teste()
         assert len(app.tabela_teste.get_children()) == 10
+        app.alternar_simulacao()  # os jogos de 20 dezenas saem em poucas centenas de sorteios
+        while app.simulacao:
+            app.update()
+        assert app.veredito["text"].startswith("Saiu"), app.veredito["text"]
+        assert app.tabela_teste.set(app.tabela_teste.get_children()[0], "resultado").startswith("Bate")
         assert "38.760 jogos" in app.area_mat.get("1.0", "end")
         app.destroy()
 
