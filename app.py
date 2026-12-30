@@ -8,17 +8,22 @@ import time
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import font as tkfont, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 
-from nucleo import (ALEATORIO, HISTORICO, MAX_POR_JOGO, POR_JOGO, PRECO_SIMPLES, VERSAO, Historico, JogosSalvos,
-                    Simulacao, combinacoes, explicar, ler_dezenas, numero, porcentagem, premios, reais,
-                    testar_numeros)
+from analise import analisar
+from nucleo import (ALEATORIO, HISTORICO, MAX_POR_JOGO, NOMES_TIPOS, POR_JOGO, PRECO_SIMPLES, VERSAO, Historico,
+                    JogosSalvos, Simulacao, combinacoes, explicar, exportar, exportar_texto,
+                    ler_dezenas, numero, porcentagem, premios, reais, testar_numeros)
 
 VERDE, VERDE_ESCURO = "#209869", "#12573d"
 FUNDO, TEXTO, SUAVE, DOURADO = "#f5f7f6", "#1d2b25", "#5c6b64", "#f2c230"
 MAX_JOGOS = 50
 BOLAS_POR_LINHA = 10
 NOMES_PREMIOS = {6: ("sena", "senas"), 5: ("quina", "quinas"), 4: ("quadra", "quadras")}
+
+NOMES_CRITERIOS = {"pares": "Números pares", "coluna": "Na mesma coluna", "linha": "Na mesma linha",
+                   "seguidas": "Números seguidos", "datas": "De 1 a 31 (datas)", "soma": "Soma das dezenas",
+                   "espacamento": "Distância sempre igual"}
 
 
 def inteiro(texto, minimo, maximo):
@@ -30,12 +35,60 @@ def inteiro(texto, minimo, maximo):
     return valor if minimo <= valor <= maximo else None
 
 
+class Volante(ttk.Frame):
+    """Grade de 1 a 60 para marcar números, com copiar, exportar e limpar."""
+
+    def __init__(self, pai, app, ao_clicar):
+        super().__init__(pai)
+        self.ao_clicar = ao_clicar
+        self.marcados, self.botoes = {}, {}
+        grade = ttk.Frame(self)
+        grade.pack()
+        for d in range(1, 61):
+            self.marcados[d] = tk.BooleanVar()
+            self.botoes[d] = tk.Checkbutton(
+                grade, text=f"{d:02d}", variable=self.marcados[d], indicatoron=False, width=3, pady=3, relief="flat",
+                offrelief="flat", bd=1, bg="white", fg=TEXTO, selectcolor=VERDE_ESCURO, activebackground="#dfe6e2",
+                activeforeground=TEXTO, font=(app.fonte, 10, "bold"), command=lambda d=d: self._clicar(d))
+            self.botoes[d].grid(row=(d - 1) // 10, column=(d - 1) % 10, padx=2, pady=2)
+        acoes = ttk.Frame(self)
+        acoes.pack(anchor="w", pady=(8, 0))
+        for texto, comando in (("Copiar", lambda: app.copiar(self._como_jogo())),
+                               ("Exportar", lambda: app.exportar(self._como_jogo())),
+                               ("Limpar", lambda: self.definir((), avisar=True))):
+            ttk.Button(acoes, text=texto, command=comando).pack(side="left", padx=(0, 8))
+
+    def numeros(self):
+        return [d for d, v in self.marcados.items() if v.get()]
+
+    def _como_jogo(self):
+        numeros = self.numeros()
+        return [{"dezenas": numeros}] if numeros else []
+
+    def definir(self, dezenas, avisar=False):
+        for d, marcado in self.marcados.items():
+            marcado.set(d in dezenas)
+            self._pintar(d)
+        if avisar:
+            self.ao_clicar()
+
+    def _pintar(self, d):
+        self.botoes[d].configure(fg="white" if self.marcados[d].get() else TEXTO)
+
+    def _clicar(self, d):
+        if len(self.numeros()) > MAX_POR_JOGO:
+            self.marcados[d].set(False)
+            messagebox.showinfo("Limite", f"O máximo é {MAX_POR_JOGO} números.")
+        self._pintar(d)
+        self.ao_clicar()
+
+
 class App(tk.Tk):
     def __init__(self, arquivo_jogos=None):
         super().__init__()
         self.title(f"Gerador da Mega da Virada {VERSAO}")
-        self.geometry("960x700")
-        self.minsize(720, 520)
+        self.geometry("980x720")
+        self.minsize(900, 620)
         self.configure(bg=FUNDO)
         self.fonte = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
         self.fonte_mono = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
@@ -47,7 +100,10 @@ class App(tk.Tk):
 
         self._estilo()
         self.abas = ttk.Notebook(self)
-        self.abas.pack(fill="both", expand=True, padx=12, pady=12)
+        self.notificacao = ttk.Label(self, style="Aviso.TLabel")
+        self.notificacao.pack(side="bottom", anchor="w", padx=16, pady=(0, 6))
+        self._apagar_aviso = None
+        self.abas.pack(fill="both", expand=True, padx=12, pady=(12, 6))
         edicoes = len(self.historico.concursos)
         self.media_geral = sum(self.historico.frequencia.values()) / 60
         self.geradores = {}
@@ -58,6 +114,7 @@ class App(tk.Tk):
                           "Sem usar o histórico: as 60 dezenas têm a mesma chance. A discrepância mostra o quanto "
                           "cada jogo difere do sorteio mais parecido (0% = contém o sorteio, 100% = nenhuma dezena em comum).")
         self._aba_testar()
+        self._aba_analisar()
         self._aba_salvos()
         self._aba_matematica()
         self.listar_salvos()
@@ -77,6 +134,7 @@ class App(tk.Tk):
                     font=(self.fonte, 10, "bold"), padding=(16, 7))
         s.map("Principal.TButton", background=[("active", VERDE)])
         s.configure("TButton", padding=(12, 6))
+        s.configure("Aviso.TLabel", foreground="#1a7a50", font=(self.fonte, 10, "bold"))
         altura = tkfont.Font(font=(self.fonte, 10)).metrics("linespace") + 10
         s.configure("Treeview", rowheight=altura, background="white", fieldbackground="white")
         s.configure("Treeview.Heading", font=(self.fonte, 10, "bold"))
@@ -91,6 +149,63 @@ class App(tk.Tk):
         barra.pack(side="right", fill="y")
         texto.pack(fill="both", expand=True)
         return quadro, texto
+
+    # --- Copiar e exportar ---------------------------------------------------
+    def copiar(self, jogos):
+        if not jogos:
+            messagebox.showinfo("Copiar", "Selecione os números ou jogos que quer copiar.")
+            return
+        self.clipboard_clear()
+        self.clipboard_append(exportar_texto(jogos))
+        self._notificar(f"{len(jogos)} jogo(s) copiado(s)")
+
+    def exportar(self, jogos):
+        if not jogos:
+            messagebox.showinfo("Exportar", "Selecione os números ou jogos que quer exportar.")
+            return
+        caminho = filedialog.asksaveasfilename(
+            title="Exportar jogos", defaultextension=".csv", initialfile="meus_jogos.csv",
+            filetypes=[("Planilha CSV", "*.csv"), ("Texto", "*.txt")])
+        if not caminho:
+            return
+        try:
+            exportar(caminho, jogos)
+        except OSError as erro:
+            messagebox.showerror("Não foi possível exportar", str(erro))
+            return
+        self._notificar(f"{len(jogos)} jogo(s) exportado(s) para {caminho}")
+
+    def _notificar(self, texto):
+        """Mostra uma confirmação no rodapé por alguns segundos."""
+        self.notificacao.configure(text=texto)
+        if self._apagar_aviso:
+            self.after_cancel(self._apagar_aviso)
+        self._apagar_aviso = self.after(6000, lambda: self.notificacao.configure(text=""))
+
+    def _painel(self, pai):
+        """Título e texto ao lado do volante, com quebra de linha conforme a largura."""
+        lado = ttk.Frame(pai)
+        lado.pack(side="left", fill="both", expand=True, padx=(20, 0))
+        titulo = ttk.Label(lado, font=(self.fonte, 13, "bold"), foreground=VERDE_ESCURO, justify="left")
+        titulo.pack(anchor="w", fill="x")
+        detalhe = ttk.Label(lado, justify="left")
+        detalhe.pack(anchor="w", fill="x", pady=(6, 12))
+        lado.bind("<Configure>", lambda e: [r.configure(wraplength=max(e.width - 4, 100)) for r in (titulo, detalhe)])
+        return lado, titulo, detalhe
+
+    def _tabela(self, pai, colunas, **opcoes):
+        """Tabela com barra de rolagem; colunas = (id, título, largura)."""
+        quadro = ttk.Frame(pai)
+        quadro.pack(fill="both", expand=True)
+        tabela = ttk.Treeview(quadro, columns=[c[0] for c in colunas], show="headings", **opcoes)
+        for coluna, titulo, largura in colunas:
+            tabela.heading(coluna, text=titulo)
+            tabela.column(coluna, width=largura, anchor="center")
+        barra = ttk.Scrollbar(quadro, command=tabela.yview)
+        tabela.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        tabela.pack(fill="both", expand=True)
+        return tabela
 
     # --- Abas Gerar com estatística e Aleatório puro -------------------------
     def _aba_gerador(self, tipo, nome, titulo, descricao):
@@ -197,47 +312,17 @@ class App(tk.Tk):
                             "você gerou.", style="Suave.TLabel").pack(anchor="w", pady=(2, 12))
         topo = ttk.Frame(aba)
         topo.pack(fill="x", pady=(0, 12))
-        volante = ttk.Frame(topo)
-        volante.pack(side="left")
-        self.marcados, self.botoes = {}, {}
-        for d in range(1, 61):
-            self.marcados[d] = tk.BooleanVar()
-            botao = tk.Checkbutton(volante, text=f"{d:02d}", variable=self.marcados[d], indicatoron=False, width=3,
-                                   pady=3, relief="flat", offrelief="flat", bd=1, bg="white", fg=TEXTO,
-                                   selectcolor=VERDE_ESCURO, activebackground="#dfe6e2",
-                                   font=(self.fonte, 10, "bold"), command=lambda d=d: self._marcar(d))
-            botao.grid(row=(d - 1) // 10, column=(d - 1) % 10, padx=2, pady=2)
-            self.botoes[d] = botao
-
-        lado = ttk.Frame(topo)
-        lado.pack(side="left", fill="both", expand=True, padx=(20, 0))
-        self.veredito = ttk.Label(lado, font=(self.fonte, 13, "bold"), foreground=VERDE_ESCURO, justify="left")
-        self.veredito.pack(anchor="w", fill="x")
-        self.detalhe = ttk.Label(lado, justify="left")
-        self.detalhe.pack(anchor="w", fill="x", pady=(6, 12))
-        lado.bind("<Configure>", lambda e: [r.configure(wraplength=max(e.width - 4, 100))
-                                            for r in (self.veredito, self.detalhe)])
-        acoes = ttk.Frame(lado)
-        acoes.pack(anchor="w")
-        ttk.Button(acoes, text="Sortear 6 números", style="Principal.TButton",
-                   command=self.sortear_teste).pack(side="left")
-        ttk.Button(acoes, text="Limpar", command=self.limpar_teste).pack(side="left", padx=8)
+        self.volante_teste = Volante(topo, self, self._numeros_teste_mudaram)
+        self.volante_teste.pack(side="left", anchor="n")
+        lado, self.veredito, self.detalhe = self._painel(topo)
+        ttk.Button(lado, text="Sortear 6 números", style="Principal.TButton",
+                   command=self.sortear_teste).pack(anchor="w")
         self.botao_repetir = ttk.Button(lado, text="Repetir até um jogo sair", command=self.alternar_simulacao)
         self.botao_repetir.pack(anchor="w", pady=(8, 0))
-
-        quadro = ttk.Frame(aba)
-        quadro.pack(fill="both", expand=True)
-        self.tabela_teste = ttk.Treeview(quadro, columns=("id", "tipo", "total", "comuns", "resultado"),
-                                         show="headings", height=5)
-        for coluna, titulo, largura in (("id", "Jogo", 60), ("tipo", "Tipo", 130), ("total", "Em comum", 100),
-                                        ("comuns", "Números em comum", 260), ("resultado", "Resultado", 220)):
-            self.tabela_teste.heading(coluna, text=titulo)
-            self.tabela_teste.column(coluna, width=largura, anchor="center")
+        self.tabela_teste = self._tabela(aba, (
+            ("id", "Jogo", 60), ("tipo", "Tipo", 130), ("total", "Em comum", 100),
+            ("comuns", "Números em comum", 260), ("resultado", "Resultado", 220)), height=5)
         self.tabela_teste.tag_configure("bate", background=DOURADO)
-        barra = ttk.Scrollbar(quadro, command=self.tabela_teste.yview)
-        self.tabela_teste.configure(yscrollcommand=barra.set)
-        barra.pack(side="right", fill="y")
-        self.tabela_teste.pack(fill="both", expand=True)
 
     def alternar_simulacao(self):
         """Começa a repetir sorteios ou, se já estiver repetindo, para."""
@@ -299,21 +384,13 @@ class App(tk.Tk):
         else:
             self.testar()
 
-    def _marcar(self, dezena):
+    def _numeros_teste_mudaram(self):
         self.parar_simulacao()
-        if sum(v.get() for v in self.marcados.values()) > MAX_POR_JOGO:
-            self.marcados[dezena].set(False)
-            messagebox.showinfo("Limite", f"O máximo é {MAX_POR_JOGO} números.")
         self.testar()
 
     def definir_teste(self, dezenas):
-        for d, marcado in self.marcados.items():
-            marcado.set(d in dezenas)
+        self.volante_teste.definir(dezenas)
         self.testar()
-
-    def limpar_teste(self):
-        self.parar_simulacao()
-        self.definir_teste(())
 
     def sortear_teste(self):
         self.parar_simulacao()
@@ -321,10 +398,7 @@ class App(tk.Tk):
 
     def testar(self):
         """Refaz a comparação; chamado ao marcar um número e quando os jogos salvos mudam."""
-        numeros = [d for d, v in self.marcados.items() if v.get()]
-        for d, botao in self.botoes.items():
-            cor = "white" if self.marcados[d].get() else TEXTO
-            botao.configure(fg=cor, activeforeground=TEXTO)
+        numeros = self.volante_teste.numeros()
         self.tabela_teste.delete(*self.tabela_teste.get_children())
         if not self.salvos.jogos:
             self._mostrar_veredito("Nenhum jogo salvo", "Gere jogos primeiro para ter com o que comparar.")
@@ -345,7 +419,7 @@ class App(tk.Tk):
                 texto = "Não bate"
             jogo = r["jogo"]
             self.tabela_teste.insert("", "end", tags=("bate",) if r["bate"] else (), values=(
-                jogo["id"], "Aleatório puro" if jogo["tipo"] == ALEATORIO else "Com estatística", n,
+                jogo["id"], NOMES_TIPOS[jogo["tipo"]], n,
                 "  ".join(f"{d:02d}" for d in r["comuns"]) or "-", texto))
 
         escolhidos = f"Seus {len(numeros)} números: " + " ".join(f"{d:02d}" for d in numeros) + "."
@@ -364,6 +438,60 @@ class App(tk.Tk):
     def _mostrar_veredito(self, titulo, detalhe):
         self.veredito.configure(text=titulo)
         self.detalhe.configure(text=detalhe)
+
+    # --- Aba Analisar jogo ---------------------------------------------------
+    def _aba_analisar(self):
+        aba = self.aba_analisar = ttk.Frame(self.abas, padding=16)
+        self.abas.add(aba, text="Analisar jogo")
+        ttk.Label(aba, text="Meu jogo foge do padrão?", style="Titulo.TLabel").pack(anchor="w")
+        ttk.Label(aba, text=f"Marque um jogo seu, de {POR_JOGO} a {MAX_POR_JOGO} números, para comparar com o que "
+                            "ocorre em jogos ao acaso.", style="Suave.TLabel").pack(anchor="w", pady=(2, 12))
+        topo = ttk.Frame(aba)
+        topo.pack(fill="x", pady=(0, 12))
+        self.volante_analise = Volante(topo, self, self.analisar)
+        self.volante_analise.pack(side="left", anchor="n")
+        _, self.titulo_analise, self.detalhe_analise = self._painel(topo)
+        self.tabela_analise = self._tabela(aba, (
+            ("criterio", "Critério", 170), ("valor", "No seu jogo", 270), ("comum", "Mais comum", 100),
+            ("chance", "Jogos tão extremos", 150), ("avaliacao", "Avaliação", 180)), height=7, selectmode="none")
+        self.tabela_analise.tag_configure("fora", background="#fbeec2")
+        self.tabela_analise.tag_configure("muito", background=DOURADO)
+        self.analisar()
+
+    def analisar(self):
+        numeros = self.volante_analise.numeros()
+        self.tabela_analise.delete(*self.tabela_analise.get_children())
+        if len(numeros) < POR_JOGO:
+            self.titulo_analise.configure(text=f"{len(numeros)} de {POR_JOGO} números marcados")
+            self.detalhe_analise.configure(text=f"Marque mais {POR_JOGO - len(numeros)} para ver a análise.")
+            return
+        analise = analisar(numeros)
+        cores = {"Fora do padrão": ("fora",), "Muito fora do padrão": ("muito",)}
+        for c in analise["criterios"]:
+            if c["nome"] == "espacamento":
+                valor, comum = ("Sim" if c["valor"] else "Não"), "Não"
+            elif c["nome"] == "seguidas" and c["valor"] == 1:
+                valor, comum = "Nenhum", "Nenhum" if c["comum"] == 1 else c["comum"]
+            else:
+                valor, comum = str(c["valor"]), "Nenhum" if c["nome"] == "seguidas" and c["comum"] == 1 else c["comum"]
+                if 0 < len(c["dezenas"]) <= 10:
+                    valor += "  (" + " ".join(f"{d:02d}" for d in c["dezenas"]) + ")"
+            self.tabela_analise.insert("", "end", iid=c["nome"], tags=cores.get(c["avaliacao"], ()), values=(
+                NOMES_CRITERIOS[c["nome"]], valor, comum, porcentagem(c["chance"]), c["avaliacao"]))
+
+        chance = f"{numero(analise['chance'] * 100, 1)}%" if analise["chance"] >= 0.001 else "Menos de 0,1%"
+        texto = f"{chance} dos jogos ao acaso fogem tanto do padrão quanto este."
+        fora = sorted((c for c in analise["criterios"] if c["avaliacao"] in cores), key=lambda c: c["chance"])
+        if fora and analise["avaliacao"] in cores:
+            texto += " Pesou mais: " + ", ".join(NOMES_CRITERIOS[c["nome"]].lower() for c in fora[:3]) + "."
+        elif fora:
+            texto += " Algum critério destacado é normal: são sete, e é comum um deles ser incomum."
+        texto += "\n\nA chance de ganhar é a mesma de qualquer outro jogo do mesmo tamanho."
+        if analise["avaliacao"] in cores:
+            texto += (" O risco é outro: datas, sequências e desenhos no volante costumam ser escolhidos por mais "
+                      "gente, e aí o prêmio é dividido.")
+        self.titulo_analise.configure(text=analise["avaliacao"])
+        self.detalhe_analise.configure(text=texto)
 
     # --- Aba Jogos salvos ----------------------------------------------------
     def _aba_salvos(self):
@@ -385,6 +513,11 @@ class App(tk.Tk):
         rodape.pack(side="bottom", fill="x", pady=(10, 0))
         ttk.Button(rodape, text="Ver a matemática", command=self.ver_matematica).pack(side="left")
         ttk.Button(rodape, text="Excluir selecionados", command=self.excluir).pack(side="left", padx=8)
+        ttk.Button(rodape, text="Copiar", command=lambda: self.copiar(self.jogos_selecionados())).pack(side="left")
+        ttk.Button(rodape, text="Exportar",
+                   command=lambda: self.exportar(self.jogos_selecionados())).pack(side="left", padx=8)
+        ttk.Button(rodape, text="Selecionar todos",
+                   command=lambda: self.tabela.selection_set(self.tabela.get_children())).pack(side="left")
         self.resumo = ttk.Label(rodape, style="Suave.TLabel")
         self.resumo.pack(side="right")
 
@@ -427,7 +560,7 @@ class App(tk.Tk):
                     tag = ("premiado",)
                     premiados += 1
             self.tabela.insert("", "end", iid=str(jogo["id"]), tags=tag, values=(
-                jogo["id"], data, "Aleatório puro" if jogo["tipo"] == ALEATORIO else "Com estatística",
+                jogo["id"], data, NOMES_TIPOS[jogo["tipo"]],
                 acertos, premio, "  ".join(f"{d:02d}" for d in jogo["dezenas"])))
         resumo = f"{len(self.salvos.jogos)} jogo(s) salvo(s)"
         if self.resultado:
@@ -447,6 +580,11 @@ class App(tk.Tk):
         self.resultado = None
         self.sorteadas.set("")
         self.listar_salvos()
+
+    def jogos_selecionados(self):
+        """Jogos marcados na tabela, na ordem em que foram gerados."""
+        ids = {int(i) for i in self.tabela.selection()}
+        return [j for j in self.salvos.jogos if j["id"] in ids]
 
     def excluir(self):
         ids = [int(i) for i in self.tabela.selection()]
@@ -524,6 +662,17 @@ def autoteste():
             app.update()
         assert app.veredito["text"].startswith("Saiu"), app.veredito["text"]
         assert app.tabela_teste.set(app.tabela_teste.get_children()[0], "resultado").startswith("Bate")
+        app.volante_analise.definir([3, 13, 23, 33, 43, 53], avisar=True)
+        assert app.titulo_analise["text"] == "Muito fora do padrão"
+        assert app.tabela_analise.set("coluna", "valor") == "6  (03 13 23 33 43 53)"
+        app.tabela.selection_set("1", "2")
+        copiado = []  # não mexe na área de transferência de quem roda o teste
+        app.clipboard_clear, app.clipboard_append = copiado.clear, copiado.append
+        app.copiar(app.jogos_selecionados())
+        assert copiado == [exportar_texto(app.salvos.jogos[:2])]
+        destino = Path(pasta) / "jogos.csv"
+        exportar(destino, app.jogos_selecionados())
+        assert len(destino.read_text(encoding="utf-8-sig").splitlines()) == 3
         assert "38.760 jogos" in app.area_mat.get("1.0", "end")
         app.destroy()
 

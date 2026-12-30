@@ -1,5 +1,6 @@
 """Lógica do gerador: estatística do histórico, sorteio ponderado e arquivo de jogos."""
 
+import csv
 import json
 import math
 import os
@@ -11,7 +12,7 @@ from fractions import Fraction
 from itertools import combinations
 from pathlib import Path
 
-VERSAO = "1.4.0"
+VERSAO = "1.5.0"
 TOTAL_DEZENAS = 60
 POR_JOGO = 6  # dezenas sorteadas em cada concurso
 MAX_POR_JOGO = 20  # máximo que se pode marcar numa aposta
@@ -21,6 +22,7 @@ SUAVIZACAO = 1  # somado a cada frequência para que nenhuma dezena tenha peso z
 QUI2_CRITICO = 77.93  # qui-quadrado com 59 graus de liberdade, nível de 5%
 
 HISTORICO, ALEATORIO = "historico", "aleatorio"  # tipos de jogo
+NOMES_TIPOS = {HISTORICO: "Com estatística", ALEATORIO: "Aleatório puro"}
 
 _rng = random.SystemRandom()
 
@@ -319,6 +321,27 @@ def porcentagem(fracao):
     if casas > 2:
         texto = texto.rstrip("0")
     return texto + "%"
+
+
+def exportar_texto(jogos):
+    """Um jogo por linha: 03 10 21 32 33 59."""
+    return "\n".join(" ".join(f"{d:02d}" for d in sorted(j["dezenas"])) for j in jogos)
+
+
+def exportar(caminho, jogos):
+    """Grava os jogos em .csv (abre no Excel em português) ou, em outra extensão, em texto."""
+    caminho = Path(caminho)
+    if caminho.suffix.lower() != ".csv":
+        caminho.write_text(exportar_texto(jogos) + "\n", encoding="utf-8")
+        return
+    colunas = max(len(j["dezenas"]) for j in jogos)
+    with open(caminho, "w", encoding="utf-8-sig", newline="") as f:
+        escritor = csv.writer(f, delimiter=";")
+        escritor.writerow(["Jogo", "Tipo", "Gerado em"] + [f"Dezena {i}" for i in range(1, colunas + 1)])
+        for j in jogos:
+            data = datetime.fromisoformat(j["gerado_em"]).strftime("%d/%m/%Y %H:%M") if "gerado_em" in j else ""
+            escritor.writerow([j.get("id", ""), NOMES_TIPOS.get(j.get("tipo"), "Meus números"), data,
+                               *sorted(j["dezenas"])])
 
 
 def reais(valor):

@@ -12,7 +12,7 @@ saida = Path("capturas")
 saida.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as pasta:
     app = App(Path(pasta) / "jogos.json")
-    app.geometry("960x700+20+20")
+    app.geometry("980x720+20+20")
     app.attributes("-topmost", True)
     app.geradores[ALEATORIO][1].set("12")
     app.gerar(ALEATORIO)
@@ -26,7 +26,8 @@ with tempfile.TemporaryDirectory() as pasta:
     app.alternar_simulacao()
     while app.simulacao:
         app.update()
-    for i, nome in enumerate(("gerar", "aleatorio", "testar", "salvos", "matematica")):
+    app.volante_analise.definir([3, 13, 23, 33, 34, 35], avisar=True)
+    for i, nome in enumerate(("gerar", "aleatorio", "testar", "analisar", "salvos", "matematica")):
         app.abas.select(i)
         app.update()
         app.after(500)

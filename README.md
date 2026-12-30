@@ -27,6 +27,10 @@ O botão **Repetir até um jogo sair** simula sorteios de 6 números, um atrás 
 
 ![Aba Testar números](capturas/testar.png)
 
+**Analisar jogo:** marque um jogo escolhido por você para ver se ele foge do padrão. O programa compara 7 critérios (números pares, mesma coluna, mesma linha, seguidos, datas, soma e distância igual) com o que ocorre em jogos ao acaso, e dá uma avaliação geral. Fugir do padrão não muda a chance de ganhar, mas jogos com datas ou desenhos no volante costumam ser escolhidos por mais gente.
+
+![Aba Analisar jogo](capturas/analisar.png)
+
 **Jogos salvos:** depois do sorteio, digite as 6 dezenas e clique em **Conferir**. Os jogos com quadra, quina ou sena ficam destacados. Apostas com mais de 6 dezenas podem ganhar vários prêmios de uma vez, e a coluna **Prêmio** mostra todos.
 
 ![Aba Jogos salvos](capturas/salvos.png)
@@ -34,6 +38,8 @@ O botão **Repetir até um jogo sair** simula sorteios de 6 números, um atrás 
 **Matemática:** mostra a conta do jogo selecionado, passo a passo.
 
 ![Aba Matemática](capturas/matematica.png)
+
+**Copiar e Exportar:** copie ou exporte os números marcados no volante, ou os jogos selecionados em **Jogos salvos** (use Ctrl ou Shift para escolher vários). A exportação gera uma planilha `.csv` ou um texto `.txt`.
 
 Os jogos são gravados em `MegaDaVirada/jogos_salvos.json`, na sua pasta de usuário.
 
@@ -78,8 +84,9 @@ O GitHub Actions faz esse build a cada envio, e publica uma release quando uma t
 |---|---|
 | `app.py` | Interface gráfica |
 | `nucleo.py` | Estatística, sorteio e gravação dos jogos |
+| `analise.py` | Análise de padrão de um jogo |
 | `mega_da_virada.json` | Resultados de 2009 a 2025 |
-| `test_nucleo.py` | Testes |
+| `test_nucleo.py`, `test_analise.py` | Testes |
 | `capturas.py` | Gera as imagens deste README |
 
 Os resultados vêm da [loteriascaixa-api](https://github.com/guto-alves/loterias-api), que replica os dados da Caixa. Projeto sem vínculo com a Caixa. Para incluir uma nova edição, acrescente o concurso ao JSON no mesmo formato.

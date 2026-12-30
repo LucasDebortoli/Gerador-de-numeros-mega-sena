@@ -5,8 +5,9 @@ from collections import Counter
 from itertools import combinations, permutations
 from pathlib import Path
 
-from nucleo import (ALEATORIO, COMBINACOES, HISTORICO, Historico, JogosSalvos, combinacoes, explicar, ler_dezenas,
-                    premios, Simulacao, _combinacao, _posicao, porcentagem, testar_numeros)
+from nucleo import (ALEATORIO, COMBINACOES, HISTORICO, Historico, JogosSalvos, Simulacao, _combinacao, _posicao,
+                    combinacoes, explicar, exportar, exportar_texto, ler_dezenas, porcentagem, premios,
+                    testar_numeros)
 
 
 class Testes(unittest.TestCase):
@@ -108,6 +109,19 @@ class Testes(unittest.TestCase):
     def test_porcentagem(self):
         self.assertEqual([porcentagem(x) for x in (1 / COMBINACOES, 5 / COMBINACOES, 0.5, 1 / 1292)],
                          ["0,000002%", "0,00001%", "50,00%", "0,077%"])
+
+    def test_exportar(self):
+        jogos = [{"id": 7, "tipo": ALEATORIO, "gerado_em": "2026-12-30T10:05:00", "dezenas": [1, 2, 3, 4, 5, 60, 9]},
+                 {"dezenas": [33, 21, 10, 3, 32, 59]}]
+        self.assertEqual(exportar_texto(jogos), "01 02 03 04 05 09 60\n03 10 21 32 33 59")
+        with tempfile.TemporaryDirectory() as p:
+            exportar(Path(p) / "a.txt", jogos)
+            self.assertEqual((Path(p) / "a.txt").read_text(encoding="utf-8"), exportar_texto(jogos) + "\n")
+            exportar(Path(p) / "a.csv", jogos)
+            linhas = (Path(p) / "a.csv").read_text(encoding="utf-8-sig").splitlines()
+        self.assertEqual(linhas[0].count(";"), 9)
+        self.assertEqual(linhas[1], "7;Aleatório puro;30/12/2026 10:05;1;2;3;4;5;9;60")
+        self.assertEqual(linhas[2], ";Meus números;;3;10;21;32;33;59")
 
     def test_testar_numeros(self):
         jogos = [{"id": i, "dezenas": d} for i, d in enumerate(
