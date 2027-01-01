@@ -180,7 +180,9 @@ class Testes(unittest.TestCase):
 
     def test_ler_dezenas(self):
         self.assertEqual(ler_dezenas("59, 09-13 21;32 33"), [9, 13, 21, 32, 33, 59])
-        for ruim in ("", "1 2 3 4 5", "1 1 2 3 4 5", "0 1 2 3 4 5", "1 2 3 4 5 61", "1 2 3 4 5 6 7", "a b c d e f"):
+        for texto in ("091321323359", "09.13.21.32.33.59", "09/13/21/32/33/59", "09 | 13\t21\n32 33 59", "9 13 21 32 33 59"):
+            self.assertEqual(ler_dezenas(texto), [9, 13, 21, 32, 33, 59], texto)
+        for ruim in ("", "0913213233", "000102030405", "991321323359", "1 2 3 4 5", "1 1 2 3 4 5", "0 1 2 3 4 5", "1 2 3 4 5 61", "1 2 3 4 5 6 7", "a b c d e f"):
             with self.assertRaises(ValueError):
                 ler_dezenas(ruim)
 

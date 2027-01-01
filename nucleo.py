@@ -5,6 +5,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 from collections import Counter
 from datetime import datetime
@@ -12,7 +13,7 @@ from fractions import Fraction
 from itertools import combinations
 from pathlib import Path
 
-VERSAO = "1.5.0"
+VERSAO = "1.5.1"
 TOTAL_DEZENAS = 60
 POR_JOGO = 6  # dezenas sorteadas em cada concurso
 MAX_POR_JOGO = 20  # máximo que se pode marcar numa aposta
@@ -297,13 +298,15 @@ def validar_dezenas(dezenas, maximo=POR_JOGO):
 
 
 def ler_dezenas(texto):
-    """Converte '03 10 21-32, 33 59' em lista ordenada; ValueError se for inválido."""
-    for separador in ",;-":
-        texto = texto.replace(separador, " ")
-    try:
-        dezenas = [int(p) for p in texto.split()]
-    except ValueError:
-        raise ValueError("Digite apenas números.") from None
+    """Lê as 6 dezenas de um sorteio, com qualquer separador ou todas juntas (091321323359)."""
+    if re.search(r"[^\W\d_]", texto):
+        raise ValueError("Digite apenas números.")
+    partes = re.findall(r"[0-9]+", texto)
+    if len(partes) == 1 and len(partes[0]) == 2 * POR_JOGO:
+        partes = re.findall("..", partes[0])
+    dezenas = [int(p) for p in partes]
+    if len(dezenas) != POR_JOGO:
+        raise ValueError(f"São 6 dezenas, e você digitou {len(dezenas)}.")
     validar_dezenas(dezenas)
     return sorted(dezenas)
 

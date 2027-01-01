@@ -73,7 +73,8 @@ class Volante(ttk.Frame):
             self.ao_clicar()
 
     def _pintar(self, d):
-        self.botoes[d].configure(fg="white" if self.marcados[d].get() else TEXTO)
+        frente, fundo = ("white", VERDE) if self.marcados[d].get() else (TEXTO, "#dfe6e2")
+        self.botoes[d].configure(fg=frente, activeforeground=frente, activebackground=fundo)
 
     def _clicar(self, d):
         if len(self.numeros()) > MAX_POR_JOGO:
@@ -409,6 +410,7 @@ class App(tk.Tk):
             return
 
         resultado = testar_numeros(numeros, self.salvos.jogos)
+        premiados = 0
         for r in resultado:
             n = len(r["comuns"])
             if r["igual"]:
@@ -416,9 +418,12 @@ class App(tk.Tk):
             elif r["bate"]:
                 texto = f"Bate: {numero(combinacoes(n))} combinação(ões)"
             else:
-                texto = "Não bate"
+                # Com 6 números marcados, eles valem como um sorteio: 4 ou 5 em comum dão prêmio.
+                ganhos = premios(len(r["jogo"]["dezenas"]), n) if len(numeros) == POR_JOGO else {}
+                texto = self._texto_premios(ganhos).capitalize() if ganhos else "Não bate"
+                premiados += bool(ganhos)
             jogo = r["jogo"]
-            self.tabela_teste.insert("", "end", tags=("bate",) if r["bate"] else (), values=(
+            self.tabela_teste.insert("", "end", tags=() if texto == "Não bate" else ("bate",), values=(
                 jogo["id"], NOMES_TIPOS[jogo["tipo"]], n,
                 "  ".join(f"{d:02d}" for d in r["comuns"]) or "-", texto))
 
@@ -433,7 +438,13 @@ class App(tk.Tk):
             n = len(melhor["comuns"])
             parecido = (f"O mais parecido é o jogo {melhor['jogo']['id']}, com {n} em comum." if n
                         else "Nenhum jogo tem números em comum com eles.")
-            self._mostrar_veredito(f"Não bate com nenhum dos {len(resultado)} jogo(s)", f"{escolhidos}\n{parecido}")
+            titulo = (f"Não bate por inteiro, mas {premiados} jogo(s) teria(m) quadra ou quina" if premiados
+                      else f"Não bate com nenhum dos {len(resultado)} jogo(s)")
+            self._mostrar_veredito(titulo, f"{escolhidos}\n{parecido}")
+
+    @staticmethod
+    def _texto_premios(ganhos):
+        return " + ".join(f"{numero(q)} {NOMES_PREMIOS[n][q > 1]}" for n, q in ganhos.items())
 
     def _mostrar_veredito(self, titulo, detalhe):
         self.veredito.configure(text=titulo)
@@ -508,6 +519,8 @@ class App(tk.Tk):
         campo.bind("<Return>", lambda _: self.conferir())
         ttk.Button(linha, text="Conferir", style="Principal.TButton", command=self.conferir).pack(side="left", padx=8)
         ttk.Button(linha, text="Limpar", command=self.limpar_conferencia).pack(side="left")
+        self.veredito_conferencia = ttk.Label(aba, font=(self.fonte, 12, "bold"), foreground=VERDE_ESCURO)
+        self.veredito_conferencia.pack(anchor="w", pady=(0, 10))
 
         rodape = ttk.Frame(aba)
         rodape.pack(side="bottom", fill="x", pady=(10, 0))
@@ -546,17 +559,20 @@ class App(tk.Tk):
         maior = max((len(j["dezenas"]) for j in self.salvos.jogos), default=POR_JOGO)
         largura = tkfont.Font(font=(self.fonte, 10)).measure("  ".join(["00"] * maior)) + 30
         self.tabela.column("dezenas", width=max(180, largura), minwidth=max(180, largura))
-        for jogo in reversed(self.salvos.jogos):
+        sorteadas = set(self.resultado or ())
+        # Ao conferir, os jogos com mais acertos vêm primeiro; empates, do mais novo para o mais velho.
+        for jogo in sorted(self.salvos.jogos, key=lambda j: (len(sorteadas & set(j["dezenas"])), j["id"]),
+                           reverse=True):
             data = datetime.fromisoformat(jogo["gerado_em"]).strftime("%d/%m/%Y %H:%M")
             acertos, premio, tag = "-", "-", ()
             if self.resultado:
-                certas = sorted(set(jogo["dezenas"]) & set(self.resultado))
+                certas = sorted(sorteadas & set(jogo["dezenas"]))
                 acertos = str(len(certas))
                 if certas:
                     acertos += "  (" + " ".join(f"{d:02d}" for d in certas) + ")"
                 ganhos = premios(len(jogo["dezenas"]), len(certas))
                 if ganhos:
-                    premio = " + ".join(f"{numero(q)} {NOMES_PREMIOS[n][q > 1]}" for n, q in ganhos.items())
+                    premio = self._texto_premios(ganhos)
                     tag = ("premiado",)
                     premiados += 1
             self.tabela.insert("", "end", iid=str(jogo["id"]), tags=tag, values=(
@@ -566,7 +582,19 @@ class App(tk.Tk):
         if self.resultado:
             resumo += f", {premiados} premiado(s)"
         self.resumo.configure(text=resumo)
+        self.veredito_conferencia.configure(text=self._veredito_conferencia(premiados))
         self.testar()
+
+    def _veredito_conferencia(self, premiados):
+        if not self.salvos.jogos:
+            return "Nenhum jogo salvo para conferir."
+        if not self.resultado:
+            return "Aguardando as 6 dezenas do sorteio."
+        sorteio = "Sorteio " + " ".join(f"{d:02d}" for d in self.resultado) + ": "
+        if premiados:
+            return sorteio + f"{premiados} jogo(s) premiado(s)!"
+        melhor = max(len(set(j["dezenas"]) & set(self.resultado)) for j in self.salvos.jogos)
+        return sorteio + f"nenhum jogo premiado. Maior número de acertos: {melhor}."
 
     def conferir(self):
         try:
@@ -575,6 +603,7 @@ class App(tk.Tk):
             messagebox.showwarning("Resultado inválido", f"{erro}\nExemplo: 09 13 21 32 33 59")
             return
         self.listar_salvos()
+        self.tabela.yview_moveto(0)
 
     def limpar_conferencia(self):
         self.resultado = None
@@ -650,6 +679,11 @@ def autoteste():
         app.conferir()
         app.update()
         assert app.tabela.set("1", "premio") == "1 sena"
+        assert app.tabela.set(app.tabela.get_children()[0], "acertos").startswith("6")
+        assert "premiado(s)!" in app.veredito_conferencia["text"]
+        jogo = app.salvos.jogos[0]["dezenas"]
+        app.definir_teste(jogo[:5] + [next(d for d in range(1, 61) if d not in jogo)])
+        assert "1 quina" in {app.tabela_teste.set(i, "resultado").lower() for i in app.tabela_teste.get_children()}
         assert len(app.tabela.set("6", "dezenas").split()) == 20
         assert len(JogosSalvos(app.salvos.caminho).jogos) == 10
         app.definir_teste(app.salvos.jogos[0]["dezenas"])
